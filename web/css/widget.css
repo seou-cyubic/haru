@@ -147,8 +147,8 @@ html[data-resize="nwse"] {
   color: var(--today-ink);
 }
 .wa-day {
-  font-size: 40px;
-  line-height: 44px;
+  font-size: 48px;
+  line-height: 52px;
   font-weight: 600;
   letter-spacing: -1px;
   font-variant-numeric: tabular-nums;
@@ -358,17 +358,84 @@ html[data-resize="nwse"] {
   padding: 0 10px;
 }
 
-.wa-list {
+.wa-mon {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 650;
+}
+.wa-wd {
+  font-size: 14px;
+}
+/* 아래: '오늘 일정'과 '마감' 두 묶음을 함께 스크롤 */
+.wa-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
+  margin-top: -4px;
+}
+.wa-body::-webkit-scrollbar {
+  display: none;
+}
+.wa-sec {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin-top: 6px;
+}
+.wa-sh {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.wa-cnt {
+  font-size: 12px;
+  color: var(--label-2);
+  font-weight: 500;
+}
+.wa-sec .w-cap {
+  height: 22px;
+  padding: 0 10px;
+}
+/* 묶음 머리 오른쪽의 작은 + */
+.w-add {
+  position: relative;
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--fill-3);
+  color: var(--label);
+}
+.w-add::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.w-add:hover {
+  background: var(--fill-2);
+}
+.w-add svg.i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+.wa-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
-.wa-list::-webkit-scrollbar {
-  display: none;
+.wa-list .w-empty {
+  padding: 6px 4px 8px;
+  text-align: left;
+  align-items: flex-start;
 }
 .wa-row {
   display: flex;
@@ -558,9 +625,10 @@ button.wa-row:hover,
   overflow-y: auto;
   scrollbar-width: none;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* 넓혀도 한 줄에 루틴 하나 (이름이 잘리지 않게) */
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 10px 14px;
+  gap: 8px;
 }
 .wr-list::-webkit-scrollbar {
   display: none;
@@ -627,11 +695,6 @@ button.wa-row:hover,
   font-size: 12px;
 }
 
-@media (max-width: 300px) {
-  .wr-list {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 /* 좁은 일정 위젯: 달력을 숨긴다 */
 @media (max-width: 300px) {
@@ -644,8 +707,8 @@ button.wa-row:hover,
     display: none;
   }
   .wa-day {
-    font-size: 30px;
-    line-height: 34px;
+    font-size: 32px;
+    line-height: 36px;
   }
 }
 

@@ -87,9 +87,7 @@ function shell() {
       <div class="wa-date">
         <div class="wa-wd" id="wa-wd"></div>
         <div class="wa-day" id="wa-day"></div>
-        <div class="wa-sub" id="wa-sub"></div>
-        <div class="wa-next" id="wa-next" hidden></div>
-        <button type="button" class="wa-dl" id="wa-dl" hidden></button>
+        <div class="wa-mon" id="wa-mon"></div>
       </div>
       <section class="wa-month" aria-label="이번 달">
         <div class="wa-mhead">
@@ -101,12 +99,16 @@ function shell() {
         </div>
         <div class="wa-grid" id="wa-grid" role="grid"></div>
       </section>
-      <button type="button" class="w-gb" data-quick aria-label="빠른 추가" title="빠른 추가">${icon('plus')}</button>
     </header>
     <div class="wa-rule"></div>
-    <div class="wa-dayhead" id="wa-dayhead" hidden></div>
-    <div class="wa-list" id="wa-list"></div>
-    <p class="w-foot" id="w-foot" hidden></p>
+    <div class="wa-body" id="wa-body">
+      <div class="wa-sec"><span class="wa-sh" id="wa-sh">오늘 일정</span><span id="wa-today"></span>
+        <button type="button" class="w-add" data-new aria-label="새 일정" title="새 일정">${icon('plus')}</button></div>
+      <div class="wa-list" id="wa-list"></div>
+      <div class="wa-sec"><span class="wa-sh">마감</span><span class="wa-cnt" id="wa-dcnt"></span>
+        <button type="button" class="w-add" data-quick aria-label="새 마감·할 일" title="새 마감·할 일">${icon('plus')}</button></div>
+      <div class="wa-list" id="wa-dues"></div>
+    </div>
     <form class="wq" id="wq" autocomplete="off" hidden>
       <label class="wq-field">${icon('plus')}<input name="q" maxlength="300" placeholder="예: 보고서 6시까지" aria-label="빠른 추가"></label>
       <div class="wq-line"><span class="wq-token" id="wq-token"></span><button type="button" class="wq-more" data-new>자세히…</button></div>
@@ -127,22 +129,11 @@ function spanOf(o) {
   return [s, e < s ? s : e];
 }
 
-/** 오늘 뒤로 가장 가까운 공휴일 */
-function nextHoliday() {
-  const t = today();
-  for (let i = 1; i <= 400; i++) {
-    const d = addDays(t, i);
-    const info = dayInfo(iso(d));
-    const list = visibleHolidays(info);
-    if (list.length) return { date: d, info, list, days: i };
-  }
-  return null;
-}
-
 function openTodos() {
   return state.todos.filter((x) => !x.done && isCalendarVisible(x.calendar_id));
 }
 
+/** 머리: 요일 · 날짜 · 월만 크게 */
 function renderHead() {
   const t = today();
   const info = dayInfo(iso(t));
@@ -150,54 +141,9 @@ function renderHead() {
   const day = $('wa-day');
   day.textContent = String(t.getDate());
   day.className = `wa-day ${dateClass(t, info)}`;
-  // 위젯은 좁으니 음력은 짧게 (음력 11.12), 자세한 것은 글자 풍선으로
-  const l = info.lunar;
-  const lunar = l ? `음력 ${l[2] ? '윤' : ''}${l[0]}.${l[1]}` : '';
-  const s = state.settings;
-  const terms = s.solar_terms ? info.terms : [];
-  $('wa-sub').textContent = [`${t.getMonth() + 1}월`, lunar, ...terms].filter(Boolean).join(' · ');
-  $('wa-sub').title = [lunarLong(info), ...terms].filter(Boolean).join(' · ');
-
-  const next = $('wa-next');
-  const todayNames = visibleHolidays(info).map(holidayName);
-  const n = nextHoliday();
-  if (todayNames.length) {
-    next.className = `wa-next c-${holidayKind(info)}`;
-    next.textContent = `오늘은 ${todayNames.join(' · ')}`;
-    next.hidden = false;
-  } else if (n) {
-    const names = n.list.map(holidayName);
-    next.className = `wa-next c-${holidayKind(n.info)}`;
-    next.textContent = n.days === 1 ? `내일은 ${names[0]}` : `${names[0]}까지 ${n.days}일`;
-    next.title = `${names.join(' · ')} · ${fmtDateShort(n.date)}`;
-    next.hidden = false;
-  } else next.hidden = true;
-  renderNextDeadline();
-}
-
-/**
- * 다음 마감: 고른 날 목록에 보이지 않는 마감 중 7일 안에 돌아오는 가장 이른 것.
- * (오늘 목록에 이미 있으면 따로 보이지 않는다)
- */
-function renderNextDeadline() {
-  const el = $('wa-dl');
-  const now = new Date();
-  const k = iso(selected);
-  const next = openTodos()
-    .filter((x) => isDeadline(x) && x.due_date !== k)
-    .map((x) => ({ x, at: dueAt(x) }))
-    .filter(({ at }) => at >= now && at - now < 7 * DAY)
-    .sort((a, b) => a.at - b.at)[0];
-  if (!next) {
-    el.hidden = true;
-    return;
-  }
-  const { x, at } = next;
-  const { text } = leftOf(at, now);
-  el.dataset.dl = x.due_date;
-  el.innerHTML = `${icon('flag')}<span class="name">${esc(x.title)}</span><span class="when">${esc(whenText(x, { compact: true }))}</span>`;
-  el.setAttribute('aria-label', `다음 마감 ${x.title}, ${whenText(x)}, ${text}. 누르면 그날을 봅니다`);
-  el.hidden = false;
+  $('wa-mon').textContent = `${t.getMonth() + 1}월`;
+  const names = visibleHolidays(info).map(holidayName);
+  day.title = [lunarLong(info), ...names].filter(Boolean).join(' · ');
 }
 
 function renderGrid(weeks) {
@@ -266,68 +212,70 @@ function dayItems(d) {
   return { evs, todos };
 }
 
+/** 끝내지 않은 마감·할 일: 지난 것 → 가까운 것 → 날짜 없는 것 */
+function openDues() {
+  const key = (x) => (x.due_date ? `${x.due_date} ${x.due_time || '99:99'}` : '9999');
+  return openTodos().sort((a, b) => key(a).localeCompare(key(b)) || b.priority - a.priority);
+}
+
+function dueMeta(x) {
+  const t = today();
+  if (!x.due_date) return '';
+  if (isDeadline(x)) {
+    const { text, level } = leftOf(dueAt(x));
+    return `${esc(whenText(x, { compact: true }))}${level ? ` · <b class="left due-${level}" data-due="${dueKey(x)}" data-left>${esc(text)}</b>` : ''}`;
+  }
+  const d = parseISO(x.due_date);
+  const n = diffDays(t, d);
+  if (n < 0) return `<b class="left due-late">${-n}일 지남</b>`;
+  return esc(dayWord(d));
+}
+
 function renderList() {
   const s = state.settings;
   const k = iso(selected);
   const t = today();
   const info = dayInfo(k);
   const n = diffDays(t, selected);
-  const head = $('wa-dayhead');
-  if (n !== 0) {
-    const rel = n === 1 ? '내일' : n === -1 ? '어제' : n > 0 ? `${n}일 뒤` : `${-n}일 전`;
-    head.innerHTML = `<span>${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일 · ${rel}</span>
-      <button type="button" class="w-cap" data-today>오늘</button>`;
-    head.hidden = false;
-  } else head.hidden = true;
+  const rel = n === 1 ? '내일' : n === -1 ? '어제' : n > 0 ? `${n}일 뒤` : `${-n}일 전`;
+  $('wa-sh').textContent = n === 0 ? '오늘 일정' : `${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일 · ${rel}`;
+  $('wa-today').innerHTML = n === 0 ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
 
   const rows = [];
   for (const h of visibleHolidays(info)) {
     rows.push(`<div class="wa-row c-${h.country}"><span class="bar"></span><span class="tx"><span class="t ink-${h.country}">${esc(holidayName(h))}</span>
       <span class="m">${h.country === 'kr' ? '한국 공휴일' : '일본 공휴일'}</span></span></div>`);
   }
-  const extras = [...(s.solar_terms && n !== 0 ? info.terms : []), ...(s.observances ? info.obs : [])];
+  const extras = [...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])];
   if (extras.length) rows.push(`<p class="wa-note">${esc(extras.join(' · '))}</p>`);
-
-  const { evs, todos } = dayItems(selected);
+  const { evs } = dayItems(selected);
   for (const o of evs) {
     rows.push(`<button type="button" class="wa-row" data-ev="${o.id}" data-ev-date="${o.start.slice(0, 10)}" style="--c:${esc(eventColor(o))}">
       <span class="bar"></span><span class="tx"><span class="t">${esc(o.title || '(제목 없음)')}</span><span class="m">${esc(timeLabel(o, selected))}${
       o.recurring ? ` ${icon('repeat')}` : ''}</span></span></button>`);
   }
-  for (const x of todos) {
-    const c = todoColor(x);
-    let meta = '';
-    if (isDeadline(x)) {
-      const { text, level } = leftOf(dueAt(x));
-      const parts = [];
-      if (x.due_date === k) parts.push(`${esc(fmtTime(x.due_time, true))}까지`);
-      else parts.push(esc(whenText(x, { compact: true })));
-      if (level) parts.push(`<b class="left due-${level}" data-due="${dueKey(x)}" data-left>${esc(text)}</b>`);
-      meta = parts.join(' · ');
-    } else if (x.due_date < k) {
-      meta = `<b class="left due-late">${diffDays(parseISO(x.due_date), t)}일 지남</b>`;
-    }
-    rows.push(`<div class="wa-row wa-todo" data-todo="${x.id}" role="button" tabindex="0">
+  $('wa-list').innerHTML = rows.length ? rows.join('') : `<p class="w-empty">일정 없음</p>`;
+
+  // 마감: 고른 날과 상관없이 끝내지 않은 것 모두
+  const dues = openDues();
+  $('wa-dcnt').textContent = dues.length ? String(dues.length) : '';
+  $('wa-dues').innerHTML = dues.length
+    ? dues
+        .map((x) => {
+          const c = todoColor(x);
+          const meta = dueMeta(x);
+          return `<div class="wa-row wa-todo" data-todo="${x.id}" role="button" tabindex="0">
       <button type="button" class="w-circ" data-tick="${x.id}" aria-label="${esc(x.title)} 완료" ${c ? `style="--c:${esc(c)}"` : ''}></button>
       <span class="tx"><span class="t">${x.priority ? `<span class="prio">${'!'.repeat(x.priority)}</span>` : ''}${esc(x.title)}</span>${
-      meta ? `<span class="m">${meta}</span>` : ''}</span></div>`);
-  }
-  const list = $('wa-list');
-  list.innerHTML = rows.length ? rows.join('') : `<p class="w-empty">${n === 0 ? '오늘은 일정이 없습니다' : '일정이 없습니다'}</p>`;
-  const key = iso(selected);
-  if (key !== listKey) {
-    listKey = key;
-    list.scrollTop = 0;
-  }
+            meta ? `<span class="m">${meta}</span>` : ''}</span></div>`;
+        })
+        .join('')
+    : '<p class="w-empty">남은 마감이 없습니다</p>';
 
-  // 오늘을 보고 있으면 아래에 내일 요약
-  const foot = $('w-foot');
-  if (n === 0) {
-    const tm = dayItems(addDays(t, 1));
-    const names = [...tm.evs.map((o) => o.title || '(제목 없음)'), ...tm.todos.filter((x) => x.due_date === iso(addDays(t, 1))).map((x) => x.title)];
-    foot.textContent = names.length ? `내일 · ${names[0]}${names.length > 1 ? ` 외 ${names.length - 1}개` : ''}` : '';
-    foot.hidden = !names.length;
-  } else foot.hidden = true;
+  if (k !== listKey) {
+    listKey = k;
+    $('wa-body').scrollTop = 0;
+  }
 }
 
 async function renderAgendaWidget() {
@@ -709,7 +657,10 @@ function bind() {
       checkDay();
       render();
     } else if (checkDay()) render();
-    else if (KIND === 'agenda') renderNextDeadline();
+    else if (KIND === 'agenda') {
+      // 남은 시간 글자만 새로 (입력 중이면 그대로)
+      if (!$w.contains(document.activeElement)) renderList();
+    }
     else if (!$w.contains(document.activeElement)) render();
   }, 30000);
   setInterval(() => refresh().catch(() => {}), 5 * 60000);
