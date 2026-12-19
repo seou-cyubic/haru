@@ -1,18 +1,18 @@
 // Haru 바탕화면 위젯 — Apple 위젯처럼 하는 일마다 하나씩:
-//   widget.html?kind=agenda    오늘 날짜·이번 달·고른 날의 공휴일·일정·마감 (+ 빠른 추가)
+//   widget.html?kind=agenda    오늘 날짜를 제목으로 한 달력 (일정은 점, 마감은 고리) · 고른 날의 공휴일·일정 · 남은 마감
 //   widget.html?kind=routines  오늘의 루틴 체크·숫자 기록
 // 위젯 설정은 오른쪽 클릭 메뉴의 '위젯 편집…'에서. 데스크톱 앱(WebView2) 안에서는 window.ipc로
 // 창 이동·크기·고정·알림을 요청한다.
 
 import { get, post } from './api.js';
 import { addDays, addMonths, diffDays, fmtDateShort, fmtTime, iso, monthWeeks, parseDT, parseISO, sameDay, today, WD, weekdayNames } from './dates.js';
-import { dayWord, dueAt, dueKey, isDeadline, leftOf, refreshDue, whenText } from './deadline.js';
+import { dayWord, dueAt, dueKey, isDeadline, isLate, leftOf, refreshDue, whenText } from './deadline.js';
 import { newStickyMemo } from './memos.js';
 import { startReminders } from './notify.js';
 import { parseQuick } from './quick.js';
 import { bindRoutineRows, keepFocus, routineRowHTML, routineSlots } from './routines.js';
 import {
-  applySettings, dateClass, dayInfo, ensureDays, eventColor, holidayKind, holidayName, invalidateEvents, invalidateRoutineRecords,
+  applySettings, dateClass, dayInfo, ensureDays, eventColor, holidayName, invalidateEvents, invalidateRoutineRecords,
   isCalendarVisible, loadEvents, loadRoutines, loadTodos, lunarLong, nextRoutineReset, nowLocal, state, todoColor, visibleHolidays,
 } from './store.js';
 import { quickAdd } from './todos.js';
@@ -84,19 +84,15 @@ function shell() {
   }
   $w.innerHTML = `
     <header class="wa-head">
-      <div class="wa-date">
-        <div class="wa-wd" id="wa-wd"></div>
-        <div class="wa-day" id="wa-day"></div>
-        <div class="wa-mon" id="wa-mon"></div>
+      <div class="wa-title">
+        <h1 class="wa-t" id="wa-t"></h1>
+        <span class="wa-back" id="wa-back"></span>
+        <span class="wa-mnav">
+          <button type="button" data-step="-1" aria-label="이전 달">${icon('chevL')}</button>
+          <button type="button" data-step="1" aria-label="다음 달">${icon('chevR')}</button>
+        </span>
       </div>
-      <section class="wa-month" aria-label="이번 달">
-        <div class="wa-mhead">
-          <b id="wa-mtitle"></b>
-          <span class="wa-mnav">
-            <button type="button" data-step="-1" aria-label="이전 달">${icon('chevL')}</button>
-            <button type="button" data-step="1" aria-label="다음 달">${icon('chevR')}</button>
-          </span>
-        </div>
+      <section class="wa-month" aria-label="달력">
         <div class="wa-grid" id="wa-grid" role="grid"></div>
       </section>
     </header>
@@ -133,29 +129,53 @@ function openTodos() {
   return state.todos.filter((x) => !x.done && isCalendarVisible(x.calendar_id));
 }
 
-/** 머리: 요일 · 날짜 · 월만 크게 */
+/** 달력에 보이는 달이 이번 달인지 */
+function onThisMonth() {
+  const t = today();
+  return cursor.getFullYear() === t.getFullYear() && cursor.getMonth() === t.getMonth();
+}
+
+/** 제목: 이번 달이면 '12월 20일 일요일', 다른 달로 넘기면 그 달 이름과 '오늘' 단추 */
 function renderHead() {
   const t = today();
-  const info = dayInfo(iso(t));
-  $('wa-wd').textContent = `${WD[t.getDay()]}요일`;
-  const day = $('wa-day');
-  day.textContent = String(t.getDate());
-  day.className = `wa-day ${dateClass(t, info)}`;
-  $('wa-mon').textContent = `${t.getMonth() + 1}월`;
-  const names = visibleHolidays(info).map(holidayName);
-  day.title = [lunarLong(info), ...names].filter(Boolean).join(' · ');
+  const h = $('wa-t');
+  const here = onThisMonth();
+  if (here) {
+    const info = dayInfo(iso(t));
+    h.innerHTML = `${t.getMonth() + 1}월 ${t.getDate()}일 <span class="wd">${WD[t.getDay()]}요일</span>`;
+    h.title = [lunarLong(info), ...visibleHolidays(info).map(holidayName)].filter(Boolean).join(' · ');
+  } else {
+    h.textContent = cursor.getFullYear() === t.getFullYear() ? `${cursor.getMonth() + 1}월` : `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`;
+    h.removeAttribute('title');
+  }
+  $('wa-back').innerHTML = here ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
 }
+
+/**
+ * 달력 표시: 날짜마다 일정이 있으면 ev, 끝내지 않은 마감·할 일이 있으면 due,
+ * 그중 기한이 지난 것이 있으면 late. 개수는 세지 않는다.
+ */
+function dayMarks(from, to) {
+  const marks = new Map();
+  const mark = (k, kind) => {
+    const m = marks.get(k) || {};
+    m[kind] = true;
+    marks.set(k, m);
+  };
+  for (const o of events) {
+    const [a, b] = spanOf(o);
+    for (let d = a < from ? from : a; d <= b && d <= to; d = addDays(d, 1)) mark(iso(d), 'ev');
+  }
+  const now = new Date();
+  for (const x of openTodos()) if (x.due_date) mark(x.due_date, isLate(x, now) ? 'late' : 'due');
+  return marks;
+}
+
+let gridHTML = '';
 
 function renderGrid(weeks) {
   const s = state.settings;
-  const from = weeks[0][0];
-  const to = weeks.at(-1)[6];
-  const busy = new Set();
-  for (const o of events) {
-    const [a, b] = spanOf(o);
-    for (let d = a < from ? from : a; d <= b && d <= to; d = addDays(d, 1)) busy.add(iso(d));
-  }
-  for (const x of openTodos()) if (x.due_date) busy.add(x.due_date);
+  const marks = dayMarks(weeks[0][0], weeks.at(-1)[6]);
   const t = today();
   const dow = weekdayNames(s.week_start)
     .map((n, i) => {
@@ -173,17 +193,24 @@ function renderGrid(weeks) {
       if (d.getMonth() !== cursor.getMonth()) cls.push('out');
       if (sameDay(d, t)) cls.push('today');
       if (sameDay(d, selected) && !sameDay(d, t)) cls.push('sel');
-      if (busy.has(k)) cls.push('busy');
       const names = visibleHolidays(info).map(holidayName);
-      const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일${names.length ? `, ${names.join(', ')}` : ''}`;
+      // 일정은 채운 점, 마감·할 일은 빈 고리 (지난 것은 빨간 고리)
+      const m = marks.get(k) || {};
+      const mk = [m.ev ? '<i class="mk-ev"></i>' : '', m.late ? '<i class="mk-late"></i>' : m.due ? '<i class="mk-due"></i>' : ''].join('');
+      const said = [m.ev && '일정 있음', m.late ? '지난 마감 있음' : m.due && '마감 있음'].filter(Boolean);
+      const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일${[...names, ...said].map((x) => `, ${x}`).join('')}`;
       return `<button type="button" class="${cls.join(' ')}" data-date="${k}" role="gridcell" aria-selected="${sameDay(d, selected)}"
-        aria-label="${esc(label)}"${names.length ? ` title="${esc(names.join(' · '))}"` : ''}><span class="n">${d.getDate()}</span></button>`;
+        aria-label="${esc(label)}"${names.length ? ` title="${esc(names.join(' · '))}"` : ''}><span class="n">${d.getDate()}</span><span class="mk" aria-hidden="true">${mk}</span></button>`;
     })
     .join('');
+  // 같은 모습이면 다시 그리지 않는다 (마우스를 올린 칸이 깜박이지 않게)
+  const html = dow + cells;
   const grid = $('wa-grid');
-  grid.innerHTML = dow + cells;
-  grid.style.setProperty('--rows', String(weeks.length));
-  $('wa-mtitle').textContent = cursor.getFullYear() === t.getFullYear() ? `${cursor.getMonth() + 1}월` : `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`;
+  if (html !== gridHTML || !grid.firstChild) {
+    grid.innerHTML = html;
+    gridHTML = html;
+  }
+  grid.dataset.rows = String(weeks.length);
 }
 
 function timeLabel(o, d) {
@@ -239,7 +266,7 @@ function renderList() {
   const n = diffDays(t, selected);
   const rel = n === 1 ? '내일' : n === -1 ? '어제' : n > 0 ? `${n}일 뒤` : `${-n}일 전`;
   $('wa-sh').textContent = n === 0 ? '오늘 일정' : `${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일 · ${rel}`;
-  $('wa-today').innerHTML = n === 0 ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
+  $('wa-today').innerHTML = n === 0 || !onThisMonth() ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
 
   const rows = [];
   for (const h of visibleHolidays(info)) {
@@ -619,12 +646,12 @@ function bind() {
       const row = e.target.closest?.('[data-todo]');
       if (row && e.key === 'Enter' && e.target === row) openMain(`#/todo/${row.dataset.todo}`);
     });
-    // 달력 위에서 휠을 굴리면 이전/다음 달
+    // 제목·달력 위에서 휠을 굴리면 이전/다음 달
     let wheelAt = 0;
     document.addEventListener(
       'wheel',
       (e) => {
-        if (!e.target.closest('.wa-month')) return;
+        if (!e.target.closest('.wa-head')) return;
         if (Math.abs(e.deltaY) < 20 || Date.now() - wheelAt < 260) return;
         e.preventDefault();
         wheelAt = Date.now();
@@ -658,8 +685,11 @@ function bind() {
       render();
     } else if (checkDay()) render();
     else if (KIND === 'agenda') {
-      // 남은 시간 글자만 새로 (입력 중이면 그대로)
-      if (!$w.contains(document.activeElement)) renderList();
+      // 남은 시간 글자와 달력의 빨간 고리만 새로 (입력 중이면 그대로)
+      if (!$w.contains(document.activeElement)) {
+        renderGrid(monthWeeks(cursor, state.settings.week_start));
+        renderList();
+      }
     }
     else if (!$w.contains(document.activeElement)) render();
   }, 30000);

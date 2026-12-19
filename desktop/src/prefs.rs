@@ -21,9 +21,15 @@ impl Default for WidgetGeom {
     }
 }
 
-/// '일정' 위젯 기본 크기 (Apple 큰 위젯 비율)
+/// '일정' 위젯 기본 크기 (Apple 큰 위젯 비율). 0.6.2부터 달력이 커져서 높이 400 → 480
 pub const AGENDA_W: f64 = 360.0;
-pub const AGENDA_H: f64 = 400.0;
+pub const AGENDA_H: f64 = 480.0;
+/// 0.6.0~0.6.1의 '일정' 위젯 기본 높이
+const OLD_AGENDA_H: f64 = 400.0;
+/// 처음 띄울 때 '일정' 위젯과 그 아래 '루틴' 위젯 사이 간격 (논리 픽셀)
+pub const WIDGET_GAP: f64 = 16.0;
+/// Windows에서 고를 수 있는 화면 배율
+const SCALES: [f64; 12] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0];
 /// '루틴' 위젯 기본 크기 (Apple 중간 위젯 비율)
 pub const ROUTINES_W: f64 = 360.0;
 pub const ROUTINES_H: f64 = 190.0;
@@ -97,10 +103,33 @@ impl Default for Prefs {
 
 impl Prefs {
     pub fn load(dir: &Path) -> Prefs {
-        std::fs::read_to_string(dir.join("desktop.json"))
+        let mut p: Prefs = std::fs::read_to_string(dir.join("desktop.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        p.upgrade();
+        p
+    }
+
+    /// 지난 버전의 기본값이 그대로 남은 설정을 새 기본값으로 (사용자가 바꾼 값은 그대로 둔다)
+    fn upgrade(&mut self) {
+        // 0.6.2: '일정' 위젯의 달력이 커져서 기본 높이가 400 → 480.
+        // 크기를 바꾼 적 없는 위젯만 늘리고, 그 바로 아래 기본 자리에 있던 '루틴' 위젯은 같이 내린다.
+        let a = self.widget.clone();
+        if (a.w - AGENDA_W).abs() >= 0.5 || (a.h - OLD_AGENDA_H).abs() >= 0.5 {
+            return;
+        }
+        let grow = AGENDA_H - OLD_AGENDA_H;
+        if let (Some(ax), Some(ay), Some(rx), Some(ry)) = (a.x, a.y, self.routines.x, self.routines.y) {
+            // 위치는 물리 픽셀이라 화면 배율을 모른다: 기본 자리였다면 두 위젯 사이가 (400 + 16) × 배율
+            let below = SCALES
+                .iter()
+                .find(|&&s| (rx - ax).abs() < 1.0 && (ry - ay - (OLD_AGENDA_H + WIDGET_GAP) * s).abs() <= 3.0);
+            if let Some(s) = below {
+                self.routines.y = Some(ry + (grow * s).round());
+            }
+        }
+        self.widget.h = AGENDA_H;
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
@@ -133,5 +162,34 @@ mod tests {
         assert_eq!((p.routines.w, p.routines.h, p.routines.x), (ROUTINES_W, ROUTINES_H, None));
         let fresh = Prefs::default();
         assert_eq!((fresh.widget.w, fresh.widget.h), (AGENDA_W, AGENDA_H));
+    }
+
+    fn upgraded(json: &str) -> Prefs {
+        let mut p: Prefs = serde_json::from_str(json).unwrap();
+        p.upgrade();
+        p
+    }
+
+    #[test]
+    fn default_sized_agenda_widget_grows_for_the_bigger_calendar() {
+        // 크기를 바꾸지 않은 0.6.1 위젯: 480으로, 바로 아래 루틴 위젯은 80 × 배율만큼 아래로
+        let p = upgraded(r#"{"widget":{"x":1500.0,"y":28.0,"w":360.0,"h":400.0},"routines":{"x":1500.0,"y":444.0,"w":360.0,"h":190.0}}"#);
+        assert_eq!((p.widget.h, p.routines.y), (AGENDA_H, Some(524.0)));
+        // 125% 화면: 사이가 416 × 1.25 = 520
+        let p = upgraded(r#"{"widget":{"x":1875.0,"y":35.0,"w":360.0,"h":400.0},"routines":{"x":1875.0,"y":555.0,"w":360.0,"h":190.0}}"#);
+        assert_eq!((p.widget.h, p.routines.y), (AGENDA_H, Some(655.0)));
+        // 루틴 위젯을 다른 곳으로 옮겼으면 위젯만 늘린다
+        let p = upgraded(r#"{"widget":{"x":1500.0,"y":28.0,"w":360.0,"h":400.0},"routines":{"x":40.0,"y":300.0,"w":360.0,"h":190.0}}"#);
+        assert_eq!((p.widget.h, p.routines.y), (AGENDA_H, Some(300.0)));
+    }
+
+    #[test]
+    fn resized_agenda_widget_keeps_its_size() {
+        let p = upgraded(r#"{"widget":{"x":1500.0,"y":28.0,"w":360.0,"h":520.0},"routines":{"x":1500.0,"y":564.0,"w":360.0,"h":190.0}}"#);
+        assert_eq!((p.widget.h, p.routines.y), (520.0, Some(564.0)));
+        let p = upgraded(r#"{"widget":{"x":1500.0,"y":28.0,"w":420.0,"h":400.0}}"#);
+        assert_eq!((p.widget.w, p.widget.h), (420.0, 400.0));
+        let p = upgraded(r#"{"widget":{"x":10.0,"y":20.0,"w":340.0,"h":540.0}}"#);
+        assert_eq!((p.widget.w, p.widget.h), (340.0, 540.0));
     }
 }

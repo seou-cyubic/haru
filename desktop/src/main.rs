@@ -34,7 +34,7 @@ use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, Predefin
 use tray_icon::{Icon as TrayIconImage, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-use crate::prefs::{NotePlace, Prefs, WidgetGeom, NOTE_H, NOTE_W};
+use crate::prefs::{NotePlace, Prefs, WidgetGeom, NOTE_H, NOTE_W, WIDGET_GAP};
 
 const ICON_64: &[u8] = include_bytes!("../assets/icon-64.rgba");
 const ICON_32: &[u8] = include_bytes!("../assets/icon-32.rgba");
@@ -308,7 +308,7 @@ impl App {
             if let Some((w, _)) = self.widgets.get(&Kind::Agenda) {
                 if let Ok(pos) = w.outer_position() {
                     let s = w.scale_factor();
-                    return Some((pos.x, pos.y + w.outer_size().height as i32 + (16.0 * s) as i32));
+                    return Some((pos.x, pos.y + w.outer_size().height as i32 + (WIDGET_GAP * s) as i32));
                 }
             }
         }
@@ -316,7 +316,7 @@ impl App {
             let s = m.scale_factor();
             let (mp, ms) = (m.position(), m.size());
             let w = (p.w * s) as i32;
-            let below = if kind == Kind::Routines { self.prefs.widget.h + 16.0 } else { 0.0 };
+            let below = if kind == Kind::Routines { self.prefs.widget.h + WIDGET_GAP } else { 0.0 };
             (mp.x + ms.width as i32 - w - (28.0 * s) as i32, mp.y + ((28.0 + below) * s) as i32)
         })
     }

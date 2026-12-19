@@ -131,147 +131,89 @@ html[data-resize="nwse"] {
 
 /* ───────── 일정 위젯 ───────── */
 
+/* 위: 오늘 날짜를 제목으로 한 달력 (위젯 너비를 다 쓴다) */
 .wa-head {
   display: flex;
-  gap: 12px;
-  flex: none;
-  min-width: 0;
-}
-.wa-date {
-  flex: 1;
-  min-width: 0;
-}
-.wa-wd {
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--today-ink);
-}
-.wa-day {
-  font-size: 48px;
-  line-height: 52px;
-  font-weight: 600;
-  letter-spacing: -1px;
-  font-variant-numeric: tabular-nums;
-}
-.wa-day.c-kr {
-  color: var(--kr-ink);
-}
-.wa-day.c-jp {
-  color: var(--jp-ink);
-}
-.wa-day.c-both {
-  color: var(--both-ink);
-}
-.wa-sub {
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--label-2);
-}
-.wa-next {
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wa-next.c-kr {
-  color: var(--kr-ink);
-}
-.wa-next.c-jp {
-  color: var(--jp-ink);
-}
-.wa-next.c-both {
-  color: var(--both-ink);
-}
-.wa-dl {
-  margin-top: 4px;
-  display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 4px;
-  max-width: 100%;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--label-2);
-  text-align: left;
-}
-.wa-dl svg.i {
-  width: 12px;
-  height: 12px;
   flex: none;
+  min-width: 0;
 }
-.wa-dl .name {
-  color: var(--label);
-  font-weight: 600;
+.wa-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  min-width: 0;
+}
+.wa-t {
+  margin: 0;
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
-.wa-dl .when {
-  flex: none;
-}
-
-/* 이번 달 */
-.wa-month {
-  width: 168px;
-  flex: none;
-}
-.wa-mhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 18px;
-  padding: 0 2px;
-  font-size: 12px;
-}
-.wa-mhead b {
-  font-weight: 650;
+.wa-t .wd {
   color: var(--today-ink);
 }
+.wa-back:empty {
+  display: none;
+}
+.wa-back .w-cap {
+  height: 22px;
+  padding: 0 10px;
+}
+/* 이전·다음 달: 마우스를 올렸을 때만 (휠로도 넘긴다) */
 .wa-mnav {
   display: flex;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.wa-month:hover .wa-mnav,
-.wa-mnav:focus-within {
+.wa-head:hover .wa-mnav,
+.wa-mnav:has(:focus-visible) {
   opacity: 1;
 }
 .wa-mnav button {
-  position: relative;
-  width: 20px;
-  height: 18px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   display: grid;
   place-items: center;
   color: var(--label-2);
-}
-/* 작은 단추도 누를 자리는 넉넉하게 */
-.wa-mnav button::after {
-  content: "";
-  position: absolute;
-  inset: -5px -4px;
 }
 .wa-mnav button:hover {
   background: var(--fill-4);
 }
 .wa-mnav svg.i {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.4;
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
 }
+
+/* 달력 칸 크기: 위젯 높이에 맞춰 네 단계 (아래 @media) */
 .wa-grid {
+  --row: 40px;
+  --circ: 30px;
+  --num: 15px;
+  --mk: 6px;
+  --mk-gap: 2px;
+  --pad: 2px;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   text-align: center;
-  font-size: 10px;
-  line-height: 19px;
   font-variant-numeric: tabular-nums;
 }
 .wa-grid .dow {
-  font-weight: 650;
+  font-size: 11px;
+  line-height: 20px;
+  font-weight: 600;
   color: var(--label-2);
 }
 .wa-grid .dow.c-sun {
@@ -281,17 +223,22 @@ html[data-resize="nwse"] {
   color: var(--sat-ink);
 }
 .wa-cell {
-  height: 21px;
-  display: grid;
-  place-items: center;
-  position: relative;
+  height: var(--row);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: var(--pad);
+  min-width: 0;
 }
 .wa-cell .n {
-  width: 19px;
-  height: 19px;
+  width: var(--circ);
+  height: var(--circ);
   border-radius: 50%;
   display: grid;
   place-items: center;
+  flex: none;
+  font-size: var(--num);
+  font-weight: 500;
 }
 .wa-cell:hover .n {
   background: var(--fill-4);
@@ -313,18 +260,8 @@ html[data-resize="nwse"] {
 }
 .wa-cell.out .n {
   color: var(--label-2);
+  font-weight: 400;
   opacity: 0.75;
-}
-.wa-cell.busy::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 3px;
-  height: 3px;
-  margin-left: -1.5px;
-  border-radius: 50%;
-  background: var(--label-3);
 }
 .wa-cell.today .n {
   background: var(--today);
@@ -336,6 +273,33 @@ html[data-resize="nwse"] {
   box-shadow: inset 0 0 0 1.5px var(--label);
   font-weight: 650;
 }
+/* 날짜 아래 표시: 일정은 채운 점, 마감·할 일은 빈 고리, 지난 마감은 빨간 고리 */
+.wa-cell .mk {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  height: var(--mk);
+  margin-top: var(--mk-gap);
+  flex: none;
+}
+.wa-cell .mk i {
+  width: var(--mk);
+  height: var(--mk);
+  border-radius: 50%;
+  flex: none;
+}
+.wa-cell .mk-ev {
+  background: var(--label-2);
+}
+.wa-cell .mk-due {
+  box-shadow: inset 0 0 0 1.3px var(--label-2);
+}
+.wa-cell .mk-late {
+  box-shadow: inset 0 0 0 1.3px var(--danger);
+}
+.wa-cell.out .mk {
+  opacity: 0.75;
+}
 
 .wa-rule {
   height: 0.5px;
@@ -343,29 +307,6 @@ html[data-resize="nwse"] {
   flex: none;
 }
 
-.wa-dayhead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: none;
-  font-size: 12px;
-  font-weight: 650;
-  margin: -2px 0 -4px;
-}
-.wa-dayhead .w-cap {
-  height: 22px;
-  padding: 0 10px;
-}
-
-.wa-mon {
-  font-size: 15px;
-  line-height: 20px;
-  font-weight: 650;
-}
-.wa-wd {
-  font-size: 14px;
-}
 /* 아래: '오늘 일정'과 '마감' 두 묶음을 함께 스크롤 */
 .wa-body {
   flex: 1;
@@ -696,19 +637,39 @@ button.wa-row:hover,
 }
 
 
-/* 좁은 일정 위젯: 달력을 숨긴다 */
-@media (max-width: 300px) {
-  .wa-month {
-    display: none;
+/* 낮은 일정 위젯: 달력 칸을 줄이고, 아주 낮으면 달력을 숨긴다 (목록이 보일 자리를 남긴다) */
+@media (max-height: 459px) {
+  .wa-grid {
+    --row: 34px;
+    --circ: 26px;
+    --num: 14px;
+    --mk: 5px;
+    --pad: 1px;
   }
 }
-@media (max-height: 300px) {
+@media (max-height: 399px) {
+  .wa-grid {
+    --row: 28px;
+    --circ: 22px;
+    --num: 13px;
+    --mk-gap: 1px;
+    --pad: 0px;
+  }
+}
+@media (max-height: 339px) {
+  .wa-grid {
+    --row: 24px;
+    --circ: 18px;
+    --num: 12px;
+  }
+  .wa-t {
+    font-size: 17px;
+    line-height: 22px;
+  }
+}
+@media (max-height: 299px) {
   .wa-month {
     display: none;
-  }
-  .wa-day {
-    font-size: 32px;
-    line-height: 36px;
   }
 }
 

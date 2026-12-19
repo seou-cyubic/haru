@@ -2,7 +2,7 @@
 // 실행: TZ=Asia/Seoul node tools/test_web.mjs   (Node 22 이상)
 
 import { parseQuick } from '../web/js/quick.js';
-import { leftOf, defaultDeadlineTime, dayWord } from '../web/js/deadline.js';
+import { leftOf, defaultDeadlineTime, dayWord, isLate } from '../web/js/deadline.js';
 import { iso } from '../web/js/dates.js';
 
 const now = new Date(2026, 11, 19, 14, 30); // 2026-12-19 (토) 14:30
@@ -64,5 +64,16 @@ for (const [r, text, level] of lc) if (r.text !== text || r.level !== level) { f
 if (defaultDeadlineTime(new Date(2026, 11, 19), now) !== '18:00') { fail++; console.log('FAIL default today'); }
 if (defaultDeadlineTime(new Date(2026, 11, 19), new Date(2026, 11, 19, 20, 0)) !== '23:59') { fail++; console.log('FAIL default late'); }
 if (defaultDeadlineTime(new Date(2026, 11, 24), now) !== '18:00') { fail++; console.log('FAIL default other'); }
-console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + 3} passed`);
+// 지난 마감 (위젯 달력의 빨간 고리)
+const late = [
+  [{ due_date: '2026-12-19', due_time: '09:00' }, true],
+  [{ due_date: '2026-12-19', due_time: '18:00' }, false],
+  [{ due_date: '2026-12-18' }, true],
+  [{ due_date: '2026-12-19' }, false],
+  [{ due_date: '2026-12-24', due_time: '09:00' }, false],
+  [{ due_date: '2026-12-18', done: true }, false],
+  [{ title: '날짜 없음' }, false],
+];
+for (const [t, want] of late) if (isLate(t, now) !== want) { fail++; console.log('FAIL late', t, want); }
+console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + late.length + 3} passed`);
 process.exit(fail ? 1 : 0);

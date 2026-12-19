@@ -1,6 +1,6 @@
 // 마감: 시각까지 정한 할 일 ("n시까지"). 남은 시간 글자, 기본값, 화면의 남은 시간 갱신
 
-import { diffDays, fmtDateShort, fmtDuration, fmtTime, parseDT, parseISO, today, WD } from './dates.js';
+import { diffDays, fmtDateShort, fmtDuration, fmtTime, iso, parseDT, parseISO, today, WD } from './dates.js';
 
 /** 마감 알림으로 고를 수 있는 값 (몇 분 전, 0 = 마감 시각) */
 export const DEADLINE_REMINDERS = [0, 10, 30, 60, 180, 1440];
@@ -18,6 +18,13 @@ export const isDeadline = (t) => !!(t && t.due_date && t.due_time);
 export const dueKey = (t) => `${t.due_date}T${t.due_time}`;
 
 export const dueAt = (t) => parseDT(dueKey(t));
+
+/** 끝내지 않은 채 기한이 지났는지: 마감은 그 시각이, 날짜만 있는 할 일은 그날이 지나면 */
+export function isLate(t, now = new Date()) {
+  if (!t?.due_date || t.done) return false;
+  if (isDeadline(t)) return dueAt(t) < now;
+  return t.due_date < iso(now);
+}
 
 /**
  * 마감까지 남은 시간
