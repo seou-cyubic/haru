@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" data-theme="system" class="note-root">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Haru 메모</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts/pretendard.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/note.css">
+  <script type="module" src="/js/note.js"></script>
+</head>
+<body class="note-body">
+  <!-- 바탕화면에 붙인 메모 하나 (데스크톱 앱이 메모마다 작은 창으로 띄운다) -->
+  <div class="note" id="note" data-memo="yellow">
+    <header class="note-bar" data-drag>
+      <span class="note-status" id="note-status" role="status" data-drag></span>
+      <button type="button" class="note-btn" data-new aria-label="새 메모" title="새 메모"></button>
+      <button type="button" class="note-btn" data-menu aria-label="메모 메뉴: 색, 메모 목록, 삭제" title="색·목록·삭제"></button>
+      <button type="button" class="note-btn" data-close aria-label="바탕화면에서 떼기 (메모는 목록에 남습니다)" title="바탕화면에서 떼기 (메모는 목록에 남습니다)"></button>
+    </header>
+    <textarea class="note-text" id="note-text" spellcheck="false" maxlength="20000" placeholder="메모를 적어 보세요" aria-label="메모"></textarea>
+  </div>
+</body>
+</html>

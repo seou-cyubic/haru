@@ -1,0 +1,33 @@
+// Haru.exe 리소스: 아이콘, 매니페스트(DPI·공용 컨트롤 v6), 버전 정보
+// tools/package_windows.sh 가 haru.rc.in 에 Cargo 버전을 넣어 만들고 haru-res-x64.o 로 컴파일한다
+#pragma code_page(65001)
+
+1 ICON "haru.ico"
+1 24 "haru.manifest"
+
+1 VERSIONINFO
+FILEVERSION     @VERSION_COMMA@
+PRODUCTVERSION  @VERSION_COMMA@
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          0x40004L
+FILETYPE        0x1L
+FILESUBTYPE     0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041204b0"
+    BEGIN
+      VALUE "FileDescription", "Haru 캘린더"
+      VALUE "FileVersion", "@VERSION@"
+      VALUE "InternalName", "Haru"
+      VALUE "OriginalFilename", "Haru.exe"
+      VALUE "ProductName", "Haru"
+      VALUE "ProductVersion", "@VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x412, 1200
+  END
+END

@@ -1,0 +1,5 @@
+/target
+/data
+.env
+/dist
+desktop/assets/haru.rc

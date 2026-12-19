@@ -1,0 +1,150 @@
+/* Haru 바탕화면 메모 — 메모 색 종이 한 장. 창 배경은 투명하고 종이만 보인다 */
+
+html.note-root,
+body.note-body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+body.note-body {
+  opacity: 0;
+}
+body.note-body.ready {
+  opacity: 1;
+  transition: opacity 0.12s;
+}
+
+/* 창 가장자리 크기 조절 커서 */
+html[data-resize="ns"] *,
+html[data-resize="ns"] {
+  cursor: ns-resize !important;
+}
+html[data-resize="ew"] *,
+html[data-resize="ew"] {
+  cursor: ew-resize !important;
+}
+html[data-resize="nesw"] *,
+html[data-resize="nesw"] {
+  cursor: nesw-resize !important;
+}
+html[data-resize="nwse"] *,
+html[data-resize="nwse"] {
+  cursor: nwse-resize !important;
+}
+
+/* 스티커(Stickies) 종이: 둥근 모서리, 조금 진한 위 막대, 단추는 오른쪽 */
+.note {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--memo);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+  --bar-p: 30%;
+}
+:root[data-theme="dark"] .note {
+  --bar-p: 12%;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .note {
+    --bar-p: 12%;
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* 위 막대: 끌어서 옮기기 */
+.note-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  flex: none;
+  background: color-mix(in srgb, var(--memo-dot) var(--bar-p), var(--memo));
+  -webkit-user-select: none;
+  user-select: none;
+}
+.note-status {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.note-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  color: var(--memo-ink);
+  opacity: 0.55;
+  transition: opacity 0.12s;
+}
+.note:hover .note-btn,
+.note:focus-within .note-btn,
+.note-btn:focus-visible {
+  opacity: 0.9;
+}
+.note-btn:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.07);
+}
+.note-btn svg.i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.2;
+}
+
+.note-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 14px 14px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--memo-text, var(--label));
+  font: inherit;
+  font-size: 14px;
+  line-height: 21px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.note-text::placeholder {
+  color: color-mix(in srgb, var(--memo-ink) 70%, transparent);
+}
+
+/* 지우기 확인 */
+.note-confirm {
+  max-width: 220px;
+}
+.note-confirm p {
+  margin: 0 0 12px;
+  line-height: 1.45;
+}
+.note-confirm .row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.popover.note-pop {
+  width: auto;
+}
+
+/* 불러오지 못했을 때 */
+.note-off {
+  margin: auto;
+  padding: 16px;
+  text-align: center;
+  color: var(--memo-ink);
+}

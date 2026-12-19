@@ -1,0 +1,23 @@
+[package]
+name = "haru-update"
+version = "0.6.0"
+edition = "2021"
+description = "Haru 데스크톱 앱 자동 업데이트: 새 버전 확인, 내려받기, 검사, 실행 파일 교체"
+license = "MIT"
+publish = false
+
+[features]
+default = []
+# 인터넷에서 확인·내려받기 (데스크톱 앱이 켠다)
+net = ["dep:ureq", "dep:native-tls"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = { version = "2", default-features = false, features = ["native-tls"], optional = true }
+native-tls = { version = "0.2", optional = true }
+
+[[example]]
+name = "simulate"
+required-features = ["net"]

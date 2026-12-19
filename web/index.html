@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FFFFFF">
+  <meta name="description" content="한국·일본 공휴일을 함께 보는 캘린더">
+  <title>Haru</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-180.png">
+  <link rel="stylesheet" href="/fonts/pretendard.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <div id="login" hidden></div>
+
+  <div id="app" class="app" hidden>
+    <aside id="sidebar" class="sidebar" aria-label="사이드바"></aside>
+
+    <div class="main">
+      <!-- 넓은 화면: 창 툴바 (사이드바 · 보기 · 인스펙터 · 새로 만들기 · 검색) -->
+      <header class="toolbar">
+        <button class="icon-btn glass" data-side-toggle data-icon="sidebar" aria-label="사이드바 가리기" title="사이드바 (Ctrl+Alt+S)"></button>
+        <div class="tb-mid"><div class="segmented glass view-switch" role="group" aria-label="보기"></div></div>
+        <div class="gcap insp-group" role="group" aria-label="인스펙터">
+          <button type="button" data-todos data-icon="todo" aria-pressed="false" aria-label="할 일" title="할 일 (x)"><span class="badge" data-badge hidden></span></button>
+          <button type="button" data-routines data-icon="routine" aria-pressed="false" aria-label="루틴" title="루틴 (r)"><span class="badge" data-rbadge hidden></span></button>
+          <button type="button" data-memos data-icon="sticky" aria-pressed="false" aria-label="메모" title="메모 (e)"></button>
+        </div>
+        <button class="icon-btn prom" data-new-item data-icon="plus" aria-label="새 일정 또는 마감" title="새 일정 또는 마감 (n)"></button>
+        <label class="search-field" data-search-field>
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
+          <input type="search" placeholder="검색" aria-label="일정, 할 일, 메모 검색 (/)" autocomplete="off" spellcheck="false" enterkeyhint="search">
+        </label>
+      </header>
+
+      <!-- 좁은 화면: 위 막대 (‹ 위 단계 · 오늘 · ⋯ · +) -->
+      <header class="navbar">
+        <button class="glass-text up-btn" data-up hidden></button>
+        <span class="spacer"></span>
+        <div class="gcap">
+          <button type="button" data-today>오늘</button>
+          <button type="button" data-more data-icon="more" aria-label="더 보기"></button>
+        </div>
+        <button class="icon-btn prom" data-new-item data-icon="plus" aria-label="새 일정 또는 마감"></button>
+      </header>
+
+      <div class="content-head">
+        <h1 class="title" id="title" aria-live="polite"></h1>
+        <div class="gcap nav-cap" role="group" aria-label="이동">
+          <button type="button" data-nav="-1" data-icon="chevL" aria-label="이전"></button>
+          <button type="button" data-today>오늘</button>
+          <button type="button" data-nav="1" data-icon="chevR" aria-label="다음"></button>
+        </div>
+      </div>
+      <div class="view-switch-mobile"><div class="segmented view-switch block" role="group" aria-label="보기"></div></div>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+
+    <aside id="todo-panel" class="todo-panel" aria-label="할 일" hidden></aside>
+    <aside id="routine-panel" class="todo-panel routine-panel" aria-label="루틴" hidden></aside>
+    <aside id="memo-panel" class="todo-panel memo-panel" aria-label="메모" hidden></aside>
+
+    <!-- 좁은 화면: 떠 있는 탭 바 -->
+    <nav class="tabbar" aria-label="탭">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" data-tab="calendar" data-icon="calendar" aria-selected="true">캘린더</button>
+        <button type="button" class="tab" role="tab" data-tab="todos" data-icon="todo" aria-selected="false">할 일<span class="badge" data-badge hidden></span></button>
+        <button type="button" class="tab" role="tab" data-tab="routines" data-icon="routine" aria-selected="false">루틴<span class="badge" data-rbadge hidden></span></button>
+        <button type="button" class="tab" role="tab" data-tab="memos" data-icon="sticky" aria-selected="false">메모</button>
+      </div>
+      <button type="button" class="search-tab" data-search data-icon="search" aria-label="검색"></button>
+    </nav>
+  </div>
+
+  <noscript><p style="padding:40px">Haru를 쓰려면 자바스크립트를 켜 주세요.</p></noscript>
+</body>
+</html>

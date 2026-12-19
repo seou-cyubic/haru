@@ -1,0 +1,80 @@
+name: 릴리스
+
+# desktop/Cargo.toml의 버전을 올려 main에 올리면 Windows 실행 파일을 빌드해 GitHub 릴리스를 만든다.
+# 설치된 Haru는 이 저장소의 최신 릴리스(latest.json)를 보고 스스로 업데이트한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 새 버전인지 확인
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -m1 '^version' desktop/Cargo.toml | cut -d'"' -f2)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION 릴리스가 이미 있습니다. 버전을 올리면 새로 만듭니다."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.version.outputs.new == 'true'
+        with:
+          python-version: "3.12"
+
+      - name: Rust·zig 준비
+        if: steps.version.outputs.new == 'true'
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+          pip install ziglang cargo-zigbuild
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.new == 'true'
+
+      - name: 시험
+        if: steps.version.outputs.new == 'true'
+        run: |
+          cargo test --locked -p haru -p haru-update
+          TZ=Asia/Seoul node tools/test_web.mjs
+
+      - name: Windows 빌드
+        if: steps.version.outputs.new == 'true'
+        env:
+          HARU_UPDATE_REPO: ${{ github.repository }}
+        run: tools/package_windows.sh
+
+      - name: 릴리스 만들기
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 tools/make_manifest.py dist/Haru/Haru.exe "$VERSION" "$REPO" > dist/latest.json
+          python3 -c "import json; print(json.load(open('dist/latest.json'))['notes'] or 'Haru 새 버전')" > dist/notes.md
+          gh release create "v$VERSION" dist/Haru-windows-x64.zip dist/Haru/Haru.exe dist/latest.json \
+            --title "Haru $VERSION" --notes-file dist/notes.md --target "$GITHUB_SHA"

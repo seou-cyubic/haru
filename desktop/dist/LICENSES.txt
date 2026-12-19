@@ -1,0 +1,6 @@
+﻿Haru — MIT License
+
+이 프로그램에 포함된 다른 저작물
+- Pretendard 글꼴: SIL Open Font License 1.1 (LICENSE-Pretendard.txt)
+- WebView2Loader.dll: Microsoft Edge WebView2 SDK의 재배포 가능 파일 (BSD-3-Clause 방식의 Microsoft 라이선스)
+- Rust 라이브러리: tao, wry, tray-icon, axum, tokio, sqlx(SQLite) 등 — 각 MIT 또는 Apache-2.0

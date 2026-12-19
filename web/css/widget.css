@@ -1,0 +1,788 @@
+/* Haru 바탕화면 위젯 — Apple 위젯 모양 (큰 위젯: 일정, 중간 위젯: 루틴).
+   색·글꼴 토큰은 app.css에서. 창은 투명하고, 둥근 카드만 그린다. */
+
+html.widget-root,
+body.widget {
+  background: transparent;
+  height: 100%;
+  overflow: hidden;
+}
+
+body.widget {
+  font-size: 13px;
+  line-height: 16px;
+  -webkit-user-select: none;
+  user-select: none;
+  opacity: 0;
+}
+body.widget.ready {
+  opacity: 1;
+  transition: opacity 0.12s;
+}
+
+/* 창 가장자리 크기 조절 커서 */
+html[data-resize="ns"] *,
+html[data-resize="ns"] {
+  cursor: ns-resize !important;
+}
+html[data-resize="ew"] *,
+html[data-resize="ew"] {
+  cursor: ew-resize !important;
+}
+html[data-resize="nesw"] *,
+html[data-resize="nesw"] {
+  cursor: nesw-resize !important;
+}
+html[data-resize="nwse"] *,
+html[data-resize="nwse"] {
+  cursor: nwse-resize !important;
+}
+
+.w {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  padding: 14px 14px 12px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--w-bg) var(--w-alpha, 90%), transparent);
+  box-shadow: inset 0 0 0 0.5px var(--w-edge);
+  color: var(--label);
+  --w-bg: var(--bg);
+  --w-edge: rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="dark"] .w {
+  --w-bg: #232326;
+  --w-edge: rgba(255, 255, 255, 0.14);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .w {
+    --w-bg: #232326;
+    --w-edge: rgba(255, 255, 255, 0.14);
+  }
+}
+
+/* 작은 유리 단추 (+) */
+.w-gb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--label);
+  background: var(--fill-3);
+}
+.w-gb:hover {
+  background: var(--fill-2);
+}
+.w-gb svg.i {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.2;
+}
+
+/* 알약 단추 */
+.w-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  background: var(--fill-3);
+  color: var(--label);
+  font-weight: 600;
+  font-size: 12px;
+}
+.w-cap.prom {
+  background: var(--accent-fill);
+  color: #fff;
+}
+
+.w-foot {
+  margin: auto 0 0;
+  flex: none;
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.w-empty {
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--label-2);
+  font-size: 12px;
+  line-height: 17px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.w-offline {
+  margin: auto;
+}
+
+/* ───────── 일정 위젯 ───────── */
+
+.wa-head {
+  display: flex;
+  gap: 12px;
+  flex: none;
+  min-width: 0;
+}
+.wa-date {
+  flex: 1;
+  min-width: 0;
+}
+.wa-wd {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--today-ink);
+}
+.wa-day {
+  font-size: 40px;
+  line-height: 44px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-day.c-kr {
+  color: var(--kr-ink);
+}
+.wa-day.c-jp {
+  color: var(--jp-ink);
+}
+.wa-day.c-both {
+  color: var(--both-ink);
+}
+.wa-sub {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-2);
+}
+.wa-next {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wa-next.c-kr {
+  color: var(--kr-ink);
+}
+.wa-next.c-jp {
+  color: var(--jp-ink);
+}
+.wa-next.c-both {
+  color: var(--both-ink);
+}
+.wa-dl {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-2);
+  text-align: left;
+}
+.wa-dl svg.i {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.wa-dl .name {
+  color: var(--label);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.wa-dl .when {
+  flex: none;
+}
+
+/* 이번 달 */
+.wa-month {
+  width: 168px;
+  flex: none;
+}
+.wa-mhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 18px;
+  padding: 0 2px;
+  font-size: 12px;
+}
+.wa-mhead b {
+  font-weight: 650;
+  color: var(--today-ink);
+}
+.wa-mnav {
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.wa-month:hover .wa-mnav,
+.wa-mnav:focus-within {
+  opacity: 1;
+}
+.wa-mnav button {
+  position: relative;
+  width: 20px;
+  height: 18px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--label-2);
+}
+/* 작은 단추도 누를 자리는 넉넉하게 */
+.wa-mnav button::after {
+  content: "";
+  position: absolute;
+  inset: -5px -4px;
+}
+.wa-mnav button:hover {
+  background: var(--fill-4);
+}
+.wa-mnav svg.i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.4;
+}
+.wa-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 10px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.wa-grid .dow {
+  font-weight: 650;
+  color: var(--label-2);
+}
+.wa-grid .dow.c-sun {
+  color: var(--sun-ink);
+}
+.wa-grid .dow.c-sat {
+  color: var(--sat-ink);
+}
+.wa-cell {
+  height: 21px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.wa-cell .n {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.wa-cell:hover .n {
+  background: var(--fill-4);
+}
+.wa-cell.c-kr .n {
+  color: var(--kr-ink);
+}
+.wa-cell.c-jp .n {
+  color: var(--jp-ink);
+}
+.wa-cell.c-both .n {
+  color: var(--both-ink);
+}
+.wa-cell.c-sun .n {
+  color: var(--sun-ink);
+}
+.wa-cell.c-sat .n {
+  color: var(--sat-ink);
+}
+.wa-cell.out .n {
+  color: var(--label-2);
+  opacity: 0.75;
+}
+.wa-cell.busy::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: var(--label-3);
+}
+.wa-cell.today .n {
+  background: var(--today);
+  color: #fff;
+  font-weight: 700;
+  opacity: 1;
+}
+.wa-cell.sel .n {
+  box-shadow: inset 0 0 0 1.5px var(--label);
+  font-weight: 650;
+}
+
+.wa-rule {
+  height: 0.5px;
+  background: var(--sep-2);
+  flex: none;
+}
+
+.wa-dayhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 650;
+  margin: -2px 0 -4px;
+}
+.wa-dayhead .w-cap {
+  height: 22px;
+  padding: 0 10px;
+}
+
+.wa-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.wa-list::-webkit-scrollbar {
+  display: none;
+}
+.wa-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  min-height: 30px;
+  border-radius: 8px;
+}
+button.wa-row:hover,
+.wa-todo:hover {
+  background: var(--fill-4);
+}
+.wa-row .bar {
+  width: 18px;
+  align-self: stretch;
+  display: flex;
+  justify-content: center;
+  flex: none;
+}
+.wa-row .bar::before {
+  content: "";
+  width: 4px;
+  border-radius: 2px;
+  background: var(--c, var(--label-3));
+}
+.wa-row.c-kr {
+  --c: var(--kr);
+}
+.wa-row.c-jp {
+  --c: var(--jp);
+}
+.wa-row .tx {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wa-row .t {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wa-row .t.ink-kr {
+  color: var(--kr-ink);
+}
+.wa-row .t.ink-jp {
+  color: var(--jp-ink);
+}
+.wa-row .m {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wa-row .m svg.i {
+  width: 11px;
+  height: 11px;
+  vertical-align: -1px;
+}
+.wa-row .left {
+  color: var(--label);
+  font-weight: 650;
+}
+.wa-row .left.due-late {
+  color: var(--danger);
+}
+.wa-row .prio {
+  color: var(--accent);
+  font-weight: 700;
+  margin-right: 3px;
+}
+.wa-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--label-2);
+  padding-left: 26px;
+}
+.w-circ {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 0 0 1.5px var(--c, var(--label-3));
+}
+.w-circ:hover {
+  background: color-mix(in srgb, var(--c, var(--label-3)) 15%, transparent);
+}
+
+/* 빠른 추가 (+): 위젯 위에 뜨는 작은 판 */
+.wq {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  z-index: 10;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--glass-2);
+  box-shadow: var(--float-sh);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+.wq-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--fill-3);
+  color: var(--label-2);
+}
+.wq-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--label);
+  font-size: 13px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.wq-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.wq-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--label-2);
+}
+.wq-token b {
+  color: var(--accent);
+  font-weight: 650;
+}
+.wq-token span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wq-token svg.i {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+  flex: none;
+}
+.wq-more {
+  font-size: 12px;
+  color: var(--accent);
+  flex: none;
+}
+
+/* ───────── 루틴 위젯 ───────── */
+
+.wr-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
+.wr-head h1 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.wr-sum {
+  font-size: 12px;
+  color: var(--label-2);
+}
+.wr-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px 14px;
+}
+.wr-list::-webkit-scrollbar {
+  display: none;
+}
+.wr-group {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--label-2);
+  margin-bottom: -4px;
+}
+.wr-list .w-empty {
+  grid-column: 1 / -1;
+}
+/* 루틴 줄을 위젯에 맞게 작게 */
+.wr-list .r-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  min-height: 24px;
+}
+.wr-list .r-row::after {
+  display: none;
+}
+.wr-list .r-main {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.wr-list .r-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wr-list .r-meta {
+  display: none;
+}
+.wr-list .tick.r-tick,
+.wr-list .r-dot {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+}
+.wr-list .r-field {
+  flex: none;
+  align-items: center;
+  height: 24px;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.wr-list .r-field input {
+  width: 30px;
+  height: 24px;
+  font-size: 12px;
+}
+
+@media (max-width: 300px) {
+  .wr-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 좁은 일정 위젯: 달력을 숨긴다 */
+@media (max-width: 300px) {
+  .wa-month {
+    display: none;
+  }
+}
+@media (max-height: 300px) {
+  .wa-month {
+    display: none;
+  }
+  .wa-day {
+    font-size: 30px;
+    line-height: 34px;
+  }
+}
+
+/* ───────── 오른쪽 클릭 메뉴 · 위젯 편집 ───────── */
+
+.w-menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 196px;
+  max-width: calc(100vw - 8px);
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--glass-2);
+  box-shadow: var(--float-sh);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+.w-mi {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 10px 0 6px;
+  border-radius: 6px;
+  text-align: left;
+  white-space: nowrap;
+  color: var(--label);
+}
+.w-mi:hover,
+.w-mi:focus-visible {
+  background: var(--accent-fill);
+  color: #fff;
+  outline: 0;
+}
+.w-mi .ck {
+  width: 14px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+.w-mi .ck svg.i {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.6;
+}
+.w-msep {
+  height: 0.5px;
+  margin: 5px 8px;
+  background: var(--sep-2);
+}
+
+.w-edit {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  top: 10px;
+  z-index: 50;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--glass-2);
+  box-shadow: var(--float-sh);
+  -webkit-backdrop-filter: blur(30px) saturate(1.8);
+  backdrop-filter: blur(30px) saturate(1.8);
+}
+.w-edit h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.w-erow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.w-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--fill-3);
+}
+.w-seg button {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.w-seg button[aria-pressed="true"] {
+  background: var(--elev);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+  font-weight: 650;
+}
+.w-elink {
+  margin-top: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.w-efoot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* 크기 조절 손잡이 (오른쪽 아래) */
+.w-grip {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 12px;
+  height: 12px;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s;
+  background:
+    linear-gradient(135deg, transparent 55%, var(--label-3) 55%, var(--label-3) 62%, transparent 62%),
+    linear-gradient(135deg, transparent 75%, var(--label-3) 75%, var(--label-3) 82%, transparent 82%);
+}
+.w:hover .w-grip {
+  opacity: 1;
+}
+
+/* 위젯 안의 알림 (실행 취소) */
+.widget .toasts {
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  transform: none;
+}
+.widget .toast {
+  max-width: none;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.widget.ready {
+    transition: none;
+  }
+}
