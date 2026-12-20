@@ -6,14 +6,14 @@
 
 import { get, post } from './api.js';
 import { addDays, addMonths, diffDays, fmtDateShort, fmtTime, iso, monthWeeks, parseDT, parseISO, sameDay, today, WD, weekdayNames } from './dates.js';
-import { dayWord, dueAt, dueKey, isDeadline, isLate, leftOf, refreshDue, whenText } from './deadline.js';
+import { dayWord, dueEnd, endKey, isLate, leftFull, refreshDue, whenText } from './deadline.js';
 import { newStickyMemo } from './memos.js';
 import { startReminders } from './notify.js';
 import { parseQuick } from './quick.js';
-import { bindRoutineRows, keepFocus, routineRowHTML, routineSlots } from './routines.js';
+import { bindRoutineRows, fmtNum, fmtValue, keepFocus, parseValue, routineRowHTML, routineSlots } from './routines.js';
 import {
   applySettings, dateClass, dayInfo, ensureDays, eventColor, holidayName, invalidateEvents, invalidateRoutineRecords,
-  isCalendarVisible, loadEvents, loadRoutines, loadTodos, lunarLong, nextRoutineReset, nowLocal, state, todoColor, visibleHolidays,
+  isCalendarVisible, loadEvents, loadRoutines, loadTodos, lunarLong, nextRoutineReset, nowLocal, saveRoutineRecord, state, todoColor, visibleHolidays,
 } from './store.js';
 import { quickAdd } from './todos.js';
 import { esc, icon, on, toast, toastError } from './ui.js';
@@ -27,7 +27,9 @@ document.title = KIND === 'routines' ? 'Haru 루틴 위젯' : 'Haru 일정 위�
 const $w = document.getElementById('w');
 const ALPHA_KEY = `haru.widget.alpha.${KIND}`;
 const ALPHAS = [100, 90, 80, 70];
-const GROUP = { daily: '매일', weekly: '매주', monthly: '매월' };
+const ALPHA_DEFAULT = 100;
+const PERIOD_ORDER = { daily: 0, weekly: 1, monthly: 2 };
+const HOUR = 3600000;
 const DAY = 86400000;
 
 let cursor = today(); // 보이는 달 (일정 위젯)
@@ -58,9 +60,9 @@ function changed() {
 function readAlpha() {
   try {
     const v = Number(localStorage.getItem(ALPHA_KEY) ?? localStorage.getItem('haru.widget.alpha'));
-    return ALPHAS.includes(v) ? v : 90;
+    return ALPHAS.includes(v) ? v : ALPHA_DEFAULT;
   } catch {
-    return 90;
+    return ALPHA_DEFAULT;
   }
 }
 
@@ -86,7 +88,6 @@ function shell() {
     <header class="wa-head">
       <div class="wa-title">
         <h1 class="wa-t" id="wa-t"></h1>
-        <span class="wa-back" id="wa-back"></span>
         <span class="wa-mnav">
           <button type="button" data-step="-1" aria-label="이전 달">${icon('chevL')}</button>
           <button type="button" data-step="1" aria-label="다음 달">${icon('chevR')}</button>
@@ -98,7 +99,7 @@ function shell() {
     </header>
     <div class="wa-rule"></div>
     <div class="wa-body" id="wa-body">
-      <div class="wa-sec"><span class="wa-sh" id="wa-sh">오늘 일정</span><span id="wa-today"></span>
+      <div class="wa-sec"><span class="wa-sh" id="wa-sh">오늘 일정</span>
         <button type="button" class="w-add" data-new aria-label="새 일정" title="새 일정">${icon('plus')}</button></div>
       <div class="wa-list" id="wa-list"></div>
       <div class="wa-sec"><span class="wa-sh">마감</span><span class="wa-cnt" id="wa-dcnt"></span>
@@ -135,20 +136,36 @@ function onThisMonth() {
   return cursor.getFullYear() === t.getFullYear() && cursor.getMonth() === t.getMonth();
 }
 
-/** 제목: 이번 달이면 '12월 20일 일요일', 다른 달로 넘기면 그 달 이름과 '오늘' 단추 */
+/** 오늘을 고른 채 이번 달을 보고 있는지 (위젯의 기본 상태) */
+function atToday() {
+  return onThisMonth() && sameDay(selected, today());
+}
+
+/** 오늘로 돌아간다 (제목을 누르거나, 위젯을 1분 동안 쓰지 않으면) */
+function goToday() {
+  cursor = today();
+  selected = today();
+  render();
+}
+
+/**
+ * 제목: 이번 달이면 '12월 20일 일요일', 다른 달로 넘기면 그 달 이름.
+ * 다른 날이나 다른 달을 보고 있으면 제목을 눌러 오늘로 돌아간다 ('오늘' 단추 대신).
+ */
 function renderHead() {
   const t = today();
   const h = $('wa-t');
-  const here = onThisMonth();
-  if (here) {
+  const label = onThisMonth()
+    ? `${t.getMonth() + 1}월 ${t.getDate()}일 <span class="wd">${WD[t.getDay()]}요일</span>`
+    : esc(cursor.getFullYear() === t.getFullYear() ? `${cursor.getMonth() + 1}월` : `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`);
+  if (atToday()) {
     const info = dayInfo(iso(t));
-    h.innerHTML = `${t.getMonth() + 1}월 ${t.getDate()}일 <span class="wd">${WD[t.getDay()]}요일</span>`;
+    h.innerHTML = label;
     h.title = [lunarLong(info), ...visibleHolidays(info).map(holidayName)].filter(Boolean).join(' · ');
   } else {
-    h.textContent = cursor.getFullYear() === t.getFullYear() ? `${cursor.getMonth() + 1}월` : `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`;
+    h.innerHTML = `<button type="button" class="wa-home" data-today title="누르면 오늘로 돌아갑니다">${label}</button>`;
     h.removeAttribute('title');
   }
-  $('wa-back').innerHTML = here ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
 }
 
 /**
@@ -172,6 +189,7 @@ function dayMarks(from, to) {
 }
 
 let gridHTML = '';
+const LATE_MARK = '<svg class="mk-late" viewBox="0 0 8 7"><path d="M4 .9 7.2 6.3H.8Z"/></svg>';
 
 function renderGrid(weeks) {
   const s = state.settings;
@@ -194,9 +212,9 @@ function renderGrid(weeks) {
       if (sameDay(d, t)) cls.push('today');
       if (sameDay(d, selected) && !sameDay(d, t)) cls.push('sel');
       const names = visibleHolidays(info).map(holidayName);
-      // 일정은 채운 점, 마감·할 일은 빈 고리 (지난 것은 빨간 고리)
+      // 일정은 채운 동그라미, 마감·할 일은 빈 동그라미, 기한이 지난 마감은 빈 세모 (색은 모두 같은 회색)
       const m = marks.get(k) || {};
-      const mk = [m.ev ? '<i class="mk-ev"></i>' : '', m.late ? '<i class="mk-late"></i>' : m.due ? '<i class="mk-due"></i>' : ''].join('');
+      const mk = [m.ev ? '<i class="mk-ev"></i>' : '', m.late ? LATE_MARK : m.due ? '<i class="mk-due"></i>' : ''].join('');
       const said = [m.ev && '일정 있음', m.late ? '지난 마감 있음' : m.due && '마감 있음'].filter(Boolean);
       const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일${[...names, ...said].map((x) => `, ${x}`).join('')}`;
       return `<button type="button" class="${cls.join(' ')}" data-date="${k}" role="gridcell" aria-selected="${sameDay(d, selected)}"
@@ -245,17 +263,11 @@ function openDues() {
   return openTodos().sort((a, b) => key(a).localeCompare(key(b)) || b.priority - a.priority);
 }
 
+/** 마감 줄의 둘째 줄: 왼쪽 '12월 24일 09:00까지', 오른쪽 끝에 남은 시간 (늘 보인다) */
 function dueMeta(x) {
-  const t = today();
   if (!x.due_date) return '';
-  if (isDeadline(x)) {
-    const { text, level } = leftOf(dueAt(x));
-    return `${esc(whenText(x, { compact: true }))}${level ? ` · <b class="left due-${level}" data-due="${dueKey(x)}" data-left>${esc(text)}</b>` : ''}`;
-  }
-  const d = parseISO(x.due_date);
-  const n = diffDays(t, d);
-  if (n < 0) return `<b class="left due-late">${-n}일 지남</b>`;
-  return esc(dayWord(d));
+  const { text, level } = leftFull(dueEnd(x));
+  return `<span class="until">${esc(whenText(x, { compact: true }))}</span><b class="left${level ? ` due-${level}` : ''}" data-due="${endKey(x)}" data-left="full">${esc(text)}</b>`;
 }
 
 function renderList() {
@@ -263,18 +275,15 @@ function renderList() {
   const k = iso(selected);
   const t = today();
   const info = dayInfo(k);
-  const n = diffDays(t, selected);
-  const rel = n === 1 ? '내일' : n === -1 ? '어제' : n > 0 ? `${n}일 뒤` : `${-n}일 전`;
-  $('wa-sh').textContent = n === 0 ? '오늘 일정' : `${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일 · ${rel}`;
-  $('wa-today').innerHTML = n === 0 || !onThisMonth() ? '' : '<button type="button" class="w-cap" data-today>오늘</button>';
+  const head = sameDay(selected, t) ? '오늘 일정' : `${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일`;
+  const extras = [...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])];
+  $('wa-sh').innerHTML = `${esc(head)}${extras.length ? `<span class="x"> · ${esc(extras.join(' · '))}</span>` : ''}`;
 
   const rows = [];
   for (const h of visibleHolidays(info)) {
     rows.push(`<div class="wa-row c-${h.country}"><span class="bar"></span><span class="tx"><span class="t ink-${h.country}">${esc(holidayName(h))}</span>
       <span class="m">${h.country === 'kr' ? '한국 공휴일' : '일본 공휴일'}</span></span></div>`);
   }
-  const extras = [...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])];
-  if (extras.length) rows.push(`<p class="wa-note">${esc(extras.join(' · '))}</p>`);
   const { evs } = dayItems(selected);
   for (const o of evs) {
     rows.push(`<button type="button" class="wa-row" data-ev="${o.id}" data-ev-date="${o.start.slice(0, 10)}" style="--c:${esc(eventColor(o))}">
@@ -329,42 +338,177 @@ async function renderAgendaWidget() {
 
 // ───────── 루틴 위젯 ─────────
 
+/** 초기화까지 1시간이 안 남았으면 '40분 뒤', 아니면 '' */
+function soonWord(next) {
+  const ms = parseDT(next) - Date.now();
+  if (ms >= HOUR) return '';
+  return ms < 60000 ? '곧' : `${Math.ceil(ms / 60000)}분 뒤`;
+}
+
 function resetLabel() {
   const next = nextRoutineReset();
   if (!next) return '';
+  const soon = soonWord(next);
+  if (soon) return `${soon} 기록하고 새로 시작합니다`;
   const d = new Date(next);
   const n = diffDays(today(), new Date(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = n === 0 ? '오늘' : n === 1 ? '내일' : `${d.getMonth() + 1}월 ${d.getDate()}일`;
   return `${day} ${fmtTime(d, true)}에 기록하고 새로 시작합니다`;
 }
 
+/** 루틴 묶음: 주기와 초기화 시각이 같은 것끼리. 초기화가 가까운 묶음부터 (같으면 매일·매주·매월 순) */
+function routineGroups(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const { r } = it;
+    const key = [r.period, r.reset_time, r.period === 'weekly' ? r.reset_weekday : r.period === 'monthly' ? r.reset_day : ''].join('|');
+    if (!groups.has(key)) groups.set(key, { r, items: [], next: r.current.ends_at });
+    const g = groups.get(key);
+    g.items.push(it);
+    if (r.current.ends_at < g.next) g.next = r.current.ends_at;
+  }
+  return [...groups.values()].sort((a, b) => a.next.localeCompare(b.next) || PERIOD_ORDER[a.r.period] - PERIOD_ORDER[b.r.period]);
+}
+
+/** 묶음 이름: '매일 · 10:00', '매주 월요일 · 00:00', '매월 말일 · 00:00' */
+function groupLabel(r) {
+  const t = fmtTime(r.reset_time);
+  if (r.period === 'weekly') return `매주 ${WD[r.reset_weekday]}요일 · ${t}`;
+  if (r.period === 'monthly') return `매월 ${r.reset_day === 31 ? '말일' : `${r.reset_day}일`} · ${t}`;
+  return `매일 · ${t}`;
+}
+
 function renderRoutinesWidget() {
   const list = $('wr-list');
   const items = routineSlots(state.routines, today());
   let html;
+  let groups = [];
   if (!state.routines.some((r) => !r.archived)) {
     html = `<div class="w-empty">매일·매주·매월 하는 일을 루틴으로 만들면 여기서 체크합니다.
       <button type="button" class="w-cap" data-r-create>루틴 만들기</button></div>`;
   } else if (!items.length) {
     html = '<p class="w-empty">오늘 할 루틴이 없습니다.</p>';
   } else {
-    const groups = Object.keys(GROUP).filter((p) => items.some(({ r }) => r.period === p));
+    groups = routineGroups(items);
+    // 묶음이 둘 이상이면 머리에 초기화 시각을, 1시간 안으로 다가오면 '40분 뒤 초기화'를 붙인다
     html = groups
-      .map((p) => {
-        const rows = items.filter(({ r }) => r.period === p);
-        const head = groups.length > 1 ? `<div class="wr-group">${GROUP[p]}</div>` : '';
-        return head + rows.map(({ r, slot }) => routineRowHTML(r, slot, { meta: false })).join('');
+      .map((g) => {
+        const soon = soonWord(g.next);
+        const head =
+          groups.length > 1
+            ? `<div class="wr-group"><span>${esc(groupLabel(g.r))}</span>${soon ? `<span class="wr-soon">${soon} 초기화</span>` : ''}</div>`
+            : '';
+        return head + g.items.map(({ r, slot }) => routineRowHTML(r, slot, { meta: false, valueText: true })).join('');
       })
       .join('');
   }
   keepFocus(list, () => (list.innerHTML = html));
-  const counted = items.filter(({ slot }) => slot.scheduled || slot.status === 'done');
+  const counted = items.filter(({ slot }) => slot.status === 'done' || slot.scheduled);
   const done = counted.filter(({ slot }) => slot.status === 'done').length;
   $('wr-sum').textContent = counted.length ? `오늘 ${done}/${counted.length}` : '';
+  // 아래 한 줄은 모든 루틴이 같은 때에 초기화될 때만 (다르면 묶음 머리가 알려 준다)
   const foot = $('w-foot');
-  const label = items.length ? resetLabel() : '';
+  const label = groups.length && new Set(groups.map((g) => g.next)).size === 1 ? resetLabel() : '';
   foot.textContent = label;
   foot.hidden = !label;
+  foot.classList.toggle('soon', !!label && !!soonWord(groups[0].next));
+}
+
+// ───────── 루틴 숫자 입력 판 ─────────
+
+/** −·+ 한 번에 바꾸는 양: km·kg처럼 소수를 쓰는 단위는 0.5, 목표가 크면 목표의 10분의 1 근처 (1·2·5 단위) */
+function valueStep(r) {
+  let step = /^(km|kg|l|ℓ|mi|시간|h)$/i.test((r.unit || '').trim()) ? 0.5 : 1;
+  if (r.target && r.target >= 50) {
+    const raw = r.target / 10;
+    const k = 10 ** Math.floor(Math.log10(raw));
+    const m = raw / k;
+    step = (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * k;
+  }
+  return step;
+}
+
+function closeValue() {
+  document.getElementById('wval')?.remove();
+}
+
+/** 숫자 루틴의 값이나 '기록'을 누르면: 큰 숫자 칸, −·+, 지우기·완료 */
+function openValue(row) {
+  closeValue();
+  const r = state.routines.find((x) => x.id === Number(row.dataset.rid));
+  if (!r) return;
+  const step = valueStep(r);
+  const unit = r.unit || '';
+  const pane = document.createElement('div');
+  pane.className = 'wval';
+  pane.id = 'wval';
+  pane.setAttribute('role', 'dialog');
+  pane.setAttribute('aria-label', `${r.title} 기록`);
+  pane.dataset.rid = String(r.id);
+  pane.dataset.period = row.dataset.period;
+  pane.dataset.before = row.dataset.value || '';
+  pane.innerHTML = `
+    <div class="wval-h"><b>${esc(r.title)}</b>${r.target != null ? `<span>목표 ${esc(fmtValue(r, r.target))}</span>` : ''}</div>
+    <div class="wval-step">
+      <button type="button" class="wval-sb" data-v-step="-1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 빼기">${icon('minus')}</button>
+      <label class="wval-num"><input inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(row.dataset.value || '')}"
+        aria-label="${esc(r.title)}${unit ? ` (${esc(unit)})` : ''}">${unit ? `<span>${esc(unit)}</span>` : ''}</label>
+      <button type="button" class="wval-sb" data-v-step="1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 더하기">${icon('plus')}</button>
+    </div>
+    <p class="wval-hint"></p>
+    <div class="wval-b"><button type="button" class="w-cap" data-v-clear>지우기</button><button type="button" class="w-cap prom" data-v-done>완료</button></div>`;
+  $w.append(pane);
+  valueHint(pane);
+  // 줄 아래에, 자리가 없으면 위에 (위젯 창 밖으로는 나갈 수 없다)
+  const wr = $w.getBoundingClientRect();
+  const rr = row.getBoundingClientRect();
+  let top = rr.bottom - wr.top + 6;
+  if (top + pane.offsetHeight > wr.height - 8) top = Math.max(8, rr.top - wr.top - pane.offsetHeight - 6);
+  pane.style.top = `${top}px`;
+  const input = pane.querySelector('input');
+  input.focus();
+  input.select();
+}
+
+function valueHint(pane) {
+  const r = state.routines.find((x) => x.id === Number(pane.dataset.rid));
+  if (!r) return;
+  const v = parseValue(pane.querySelector('input').value);
+  const every = `한 번에 ${fmtValue(r, valueStep(r))}씩`;
+  let left = '';
+  if (r.target != null && typeof v === 'number') left = v >= r.target ? '목표를 채웠습니다 · ' : `${fmtValue(r, r.target - v)} 남음 · `;
+  else if (r.target != null && v === null) left = `${fmtValue(r, r.target)} 남음 · `;
+  pane.querySelector('.wval-hint').textContent = left + every;
+}
+
+function stepValue(pane, dir) {
+  const r = state.routines.find((x) => x.id === Number(pane.dataset.rid));
+  const input = pane.querySelector('input');
+  const v = parseValue(input.value);
+  const step = valueStep(r);
+  const next = Math.max(0, Math.round(((typeof v === 'number' ? v : 0) + dir * step) * 100) / 100);
+  input.value = String(next);
+  valueHint(pane);
+}
+
+async function saveValue(pane, clear = false) {
+  const value = clear ? null : parseValue(pane.querySelector('input').value);
+  if (value === undefined) {
+    toast('숫자로 적어 주세요 (예: 5.2)');
+    return;
+  }
+  closeValue();
+  const before = pane.dataset.before === '' ? null : Number(pane.dataset.before);
+  if (value === before) return;
+  try {
+    await saveRoutineRecord(Number(pane.dataset.rid), pane.dataset.period, { value });
+    await loadRoutines().catch(() => {});
+    invalidateRoutineRecords();
+    changed();
+    render();
+  } catch (e) {
+    toastError(e);
+  }
 }
 
 // ───────── 공통 ─────────
@@ -431,9 +575,9 @@ function checkDay() {
 
 // ───────── 일정 위젯 동작 ─────────
 
+/** 날짜 고르기: 달 밖의 날짜(12월 달력의 1월 1일)를 골라도 보이는 달은 그대로 둔다 */
 function select(d) {
   selected = d;
-  if (d.getMonth() !== cursor.getMonth() || d.getFullYear() !== cursor.getFullYear()) cursor = new Date(d.getFullYear(), d.getMonth(), 1);
   render();
 }
 
@@ -576,17 +720,30 @@ function bind() {
     if (e.key === 'Escape') {
       closeMenus();
       closeQuick();
+      closeValue();
+    } else if (e.key === 'Enter' && e.target.closest?.('.wval') && e.target.matches('input')) {
+      e.preventDefault();
+      saveValue(e.target.closest('.wval'));
     }
+  });
+  document.addEventListener('input', (e) => {
+    const pane = e.target.closest?.('.wval');
+    if (pane) valueHint(pane);
   });
   document.addEventListener('mousedown', (e) => {
     if (!e.target.closest('.w-menu, .w-edit')) closeMenus();
     if (!e.target.closest('.wq, [data-quick]')) closeQuick();
+    if (!e.target.closest('.wval, [data-r-val]')) closeValue();
   });
 
   document.addEventListener('click', (e) => {
     const t = e.target.closest('button, [data-todo]');
     if (!t) return;
     if (t.dataset.act) act(t.dataset.act);
+    else if (t.hasAttribute('data-r-val')) openValue(t.closest('[data-rid]'));
+    else if (t.dataset.vStep) stepValue(t.closest('.wval'), Number(t.dataset.vStep));
+    else if (t.hasAttribute('data-v-clear')) saveValue(t.closest('.wval'), true);
+    else if (t.hasAttribute('data-v-done')) saveValue(t.closest('.wval'));
     else if (t.dataset.alpha) {
       const v = Number(t.dataset.alpha);
       try {
@@ -598,11 +755,8 @@ function bind() {
       t.parentElement.querySelectorAll('[data-alpha]').forEach((x) => x.setAttribute('aria-pressed', String(x === t)));
     } else if (t.dataset.date) select(parseISO(t.dataset.date));
     else if (t.dataset.step) step(Number(t.dataset.step));
-    else if (t.hasAttribute('data-today')) {
-      cursor = today();
-      selected = today();
-      render();
-    } else if (t.hasAttribute('data-quick')) openQuick();
+    else if (t.hasAttribute('data-today')) goToday();
+    else if (t.hasAttribute('data-quick')) openQuick();
     else if (t.hasAttribute('data-new')) {
       closeQuick();
       openMain(`#/new/${iso(selected)}`);
@@ -646,6 +800,18 @@ function bind() {
       const row = e.target.closest?.('[data-todo]');
       if (row && e.key === 'Enter' && e.target === row) openMain(`#/todo/${row.dataset.todo}`);
     });
+    // 다른 날·다른 달을 보다가 마우스가 위젯을 떠나고 1분이 지나면 오늘로 (입력 중이면 1분 더)
+    let homeTimer = 0;
+    const armHome = () => {
+      clearTimeout(homeTimer);
+      if (atToday()) return;
+      homeTimer = setTimeout(() => {
+        if (document.activeElement?.matches?.('input, textarea') || !$('wq').hidden) armHome();
+        else if (!atToday()) goToday();
+      }, 60000);
+    };
+    document.documentElement.addEventListener('mouseleave', armHome);
+    document.documentElement.addEventListener('mouseenter', () => clearTimeout(homeTimer));
     // 제목·달력 위에서 휠을 굴리면 이전/다음 달
     let wheelAt = 0;
     document.addEventListener(
@@ -685,7 +851,7 @@ function bind() {
       render();
     } else if (checkDay()) render();
     else if (KIND === 'agenda') {
-      // 남은 시간 글자와 달력의 빨간 고리만 새로 (입력 중이면 그대로)
+      // 남은 시간 글자와 달력의 지난 마감 표시만 새로 (입력 중이면 그대로)
       if (!$w.contains(document.activeElement)) {
         renderGrid(monthWeeks(cursor, state.settings.week_start));
         renderList();
@@ -731,7 +897,7 @@ function bindWindowControls() {
         return;
       }
       // Apple 위젯처럼 빈 곳 어디든 끌어서 옮긴다 (단추·입력 칸·목록 줄은 빼고)
-      const interactive = 'button, input, textarea, a, label, [role=button], .w-menu, .w-edit, .wq, .r-row';
+      const interactive = 'button, input, textarea, a, label, [role=button], .w-menu, .w-edit, .wq, .wval, .r-row';
       if (!e.target.closest(interactive)) {
         e.preventDefault();
         closeMenus();

@@ -1742,21 +1742,22 @@ kbd {
   color: var(--danger);
 }
 
-/* 할 일 인스펙터: 하루 안이거나 지난 마감만 남은 시간을 보인다 */
+/* 할 일 인스펙터: 왼쪽 '12월 24일 09:00까지', 남은 시간은 덧말 줄 오른쪽 끝 (하루 안이면 진하게, 지나면 빨강) */
 .todo-row .meta .due {
   font-variant-numeric: tabular-nums;
 }
 .todo-row .meta .left {
-  font-weight: 600;
-}
-.todo-row .meta .left:not(.due-soon):not(.due-late) {
-  display: none;
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .todo-row .meta .left.due-soon {
   color: var(--label);
+  font-weight: 600;
 }
 .todo-row .meta .left.due-late {
   color: var(--danger);
+  font-weight: 600;
 }
 
 /* 편집기: 마감 날짜·시각 + 빠른 시각 */

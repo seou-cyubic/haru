@@ -79,7 +79,19 @@ const STATUS_WORD = { done: '함', missed: '안 함', open: '진행 중', none: 
  * 루틴 한 줄. slot은 그 기간의 기록 (기본은 지금 기간).
  * period: 매주·매월 루틴에 기간 이름을 붙임 (지난 날 기록을 볼 때)
  */
-export function routineRowHTML(r, slot = r.current, { period = false, meta = true, sortable = false } = {}) {
+/** 목표까지 얼마나 했는지 보여 주는 고리 (0~1) */
+function progressRing(pct) {
+  const R = 9.25;
+  const C = 2 * Math.PI * R;
+  const arc = pct > 0 ? `<circle class="pg" cx="11" cy="11" r="${R}" stroke-dasharray="${(C * pct).toFixed(2)} ${C.toFixed(2)}"/>` : '';
+  return `<svg class="r-ring" viewBox="0 0 22 22" aria-hidden="true"><circle class="tr" cx="11" cy="11" r="${R}"/>${arc}</svg>`;
+}
+
+/**
+ * valueText: 숫자 루틴의 값을 입력 칸 대신 글자로 (위젯). 비어 있으면 '기록' 단추,
+ * 왼쪽 동그라미는 목표까지 차오르는 고리이고 목표를 채우면 체크. 누르면 위젯이 입력 판을 띄운다.
+ */
+export function routineRowHTML(r, slot = r.current, { period = false, meta = true, sortable = false, valueText = false } = {}) {
   const st = slot.status;
   const open = slot.state === 'open';
   const future = slot.state === 'future';
@@ -109,6 +121,18 @@ export function routineRowHTML(r, slot = r.current, { period = false, meta = tru
   const grip = sortable
     ? `<button type="button" class="r-grip" data-r-drag aria-label="${esc(r.title)} 순서 바꾸기 (위·아래 화살표)" title="끌어서 순서 바꾸기">${icon('grip')}</button>`
     : '';
+  if (r.kind === 'number' && valueText) {
+    const v = slot.value;
+    const pct = r.target ? Math.min(1, (v || 0) / r.target) : v ? 1 : 0;
+    const dot = st === 'done' ? `<span class="r-dot" aria-hidden="true">${icon('check')}</span>` : `<span class="r-dot r-prog" aria-hidden="true">${progressRing(pct)}</span>`;
+    const dis = future ? ' disabled' : '';
+    const val =
+      v == null
+        ? `<button type="button" class="r-rec" data-r-val aria-label="${esc(r.title)} 기록하기"${dis}>기록</button>`
+        : `<button type="button" class="r-val" data-r-val aria-label="${esc(r.title)} ${esc(fmtValue(r, v))}, 고치기"${dis}><b>${esc(fmtNum(v))}</b>${
+            r.unit ? `<span>${esc(r.unit)}</span>` : ''}</button>`;
+    return `<div ${attrs} data-value="${v == null ? '' : v}">${dot}${head}${val}${grip}</div>`;
+  }
   if (r.kind === 'number') {
     const v = slot.value == null ? '' : String(slot.value);
     return `<div ${attrs}>
@@ -122,7 +146,7 @@ export function routineRowHTML(r, slot = r.current, { period = false, meta = tru
 }
 
 /** 입력값 → 숫자 (빈칸은 null). 쉼표 소수점도 받는다. */
-function parseValue(text) {
+export function parseValue(text) {
   const t = String(text).trim().replace(/\s+/g, '').replace(',', '.');
   if (!t) return null;
   const v = Number(t);

@@ -47,20 +47,39 @@ html[data-resize="nwse"] {
   overflow: hidden;
   padding: 14px 14px 12px;
   border-radius: 22px;
-  background: color-mix(in srgb, var(--w-bg) var(--w-alpha, 90%), transparent);
+  background: color-mix(in srgb, var(--w-bg) var(--w-alpha, 100%), transparent);
   box-shadow: inset 0 0 0 0.5px var(--w-edge);
   color: var(--label);
   --w-bg: var(--bg);
   --w-edge: rgba(0, 0, 0, 0.14);
+  /* 글자는 반투명 대신 단색: 바탕화면이 비쳐도 글자가 흐려지지 않는다 (흰 배경 위의 반투명 값과 같은 색) */
+  --label: #1d1d1f;
+  --label-2: #67676c;
+  --label-3: #a7a7aa;
+  --w-out: #8e8e93;
+  --w-warn: #c24e00;
+  --w-pop: #ffffff;
 }
 :root[data-theme="dark"] .w {
   --w-bg: #232326;
   --w-edge: rgba(255, 255, 255, 0.14);
+  --label: #ededee;
+  --label-2: #ababb3;
+  --label-3: #6b6b71;
+  --w-out: #7c7c80;
+  --w-warn: #ffb340;
+  --w-pop: #2c2c2e;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .w {
     --w-bg: #232326;
     --w-edge: rgba(255, 255, 255, 0.14);
+    --label: #ededee;
+    --label-2: #ababb3;
+    --label-3: #6b6b71;
+    --w-out: #7c7c80;
+    --w-warn: #ffb340;
+    --w-pop: #2c2c2e;
   }
 }
 
@@ -147,7 +166,9 @@ html[data-resize="nwse"] {
   min-width: 0;
 }
 .wa-t {
-  margin: 0;
+  /* 제목 단추의 누르는 자리가 왼쪽으로 6px 나가도 잘리지 않게 */
+  margin: 0 0 0 -6px;
+  padding-left: 6px;
   font-size: 19px;
   line-height: 24px;
   font-weight: 700;
@@ -160,12 +181,16 @@ html[data-resize="nwse"] {
 .wa-t .wd {
   color: var(--today-ink);
 }
-.wa-back:empty {
-  display: none;
+.wa-home {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 8px;
 }
-.wa-back .w-cap {
-  height: 22px;
-  padding: 0 10px;
+.wa-home:hover {
+  background: var(--fill-4);
 }
 /* 이전·다음 달: 마우스를 올렸을 때만 (휠로도 넘긴다) */
 .wa-mnav {
@@ -259,23 +284,22 @@ html[data-resize="nwse"] {
   color: var(--sat-ink);
 }
 .wa-cell.out .n {
-  color: var(--label-2);
+  color: var(--w-out);
   font-weight: 400;
-  opacity: 0.75;
 }
 .wa-cell.today .n {
   background: var(--today);
   color: #fff;
   font-weight: 700;
-  opacity: 1;
 }
 .wa-cell.sel .n {
   box-shadow: inset 0 0 0 1.5px var(--label);
   font-weight: 650;
 }
-/* 날짜 아래 표시: 일정은 채운 점, 마감·할 일은 빈 고리, 지난 마감은 빨간 고리 */
+/* 날짜 아래 표시: 일정은 채운 동그라미, 마감·할 일은 빈 동그라미, 기한이 지난 마감은 빈 세모. 색은 모두 같은 회색 */
 .wa-cell .mk {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 3px;
   height: var(--mk);
@@ -295,10 +319,16 @@ html[data-resize="nwse"] {
   box-shadow: inset 0 0 0 1.3px var(--label-2);
 }
 .wa-cell .mk-late {
-  box-shadow: inset 0 0 0 1.3px var(--danger);
+  width: calc(var(--mk) + 2px);
+  height: calc(var(--mk) + 1px);
+  flex: none;
+  overflow: visible;
 }
-.wa-cell.out .mk {
-  opacity: 0.75;
+.wa-cell .mk-late path {
+  fill: none;
+  stroke: var(--label-2);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
 }
 
 .wa-rule {
@@ -338,9 +368,9 @@ html[data-resize="nwse"] {
   color: var(--label-2);
   font-weight: 500;
 }
-.wa-sec .w-cap {
-  height: 22px;
-  padding: 0 10px;
+.wa-sh .x {
+  font-weight: 500;
+  color: var(--label-2);
 }
 /* 묶음 머리 오른쪽의 작은 + */
 .w-add {
@@ -374,9 +404,11 @@ html[data-resize="nwse"] {
   gap: 4px;
 }
 .wa-list .w-empty {
-  padding: 6px 4px 8px;
+  min-height: 34px;
+  padding: 0 0 0 26px;
+  flex-direction: row;
+  align-items: center;
   text-align: left;
-  align-items: flex-start;
 }
 .wa-row {
   display: flex;
@@ -384,7 +416,7 @@ html[data-resize="nwse"] {
   gap: 8px;
   width: 100%;
   text-align: left;
-  min-height: 30px;
+  min-height: 34px;
   border-radius: 8px;
 }
 button.wa-row:hover,
@@ -441,23 +473,34 @@ button.wa-row:hover,
   height: 11px;
   vertical-align: -1px;
 }
+.wa-todo .m {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.wa-todo .m .until {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .wa-row .left {
+  margin-left: auto;
+  flex: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.wa-row .left.due-soon {
   color: var(--label);
   font-weight: 650;
 }
 .wa-row .left.due-late {
   color: var(--danger);
+  font-weight: 650;
 }
 .wa-row .prio {
   color: var(--accent);
   font-weight: 700;
   margin-right: 3px;
-}
-.wa-note {
-  margin: 0;
-  font-size: 12px;
-  color: var(--label-2);
-  padding-left: 26px;
 }
 .w-circ {
   width: 18px;
@@ -563,6 +606,7 @@ button.wa-row:hover,
 .wr-list {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
   display: grid;
@@ -576,10 +620,25 @@ button.wa-row:hover,
 }
 .wr-group {
   grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 11px;
   font-weight: 650;
   color: var(--label-2);
   margin-bottom: -4px;
+}
+.wr-group:not(:first-child) {
+  margin-top: 4px;
+}
+.wr-soon {
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--w-warn);
+}
+.w-foot.soon {
+  color: var(--w-warn);
+  font-weight: 600;
 }
 .wr-list .w-empty {
   grid-column: 1 / -1;
@@ -621,19 +680,171 @@ button.wa-row:hover,
   margin: 0;
   flex: none;
 }
-.wr-list .r-field {
+.wr-list .r-val {
   flex: none;
-  align-items: center;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
   height: 24px;
-  min-width: 0;
-  padding: 0 6px;
+  line-height: 24px;
+  padding: 0 0 0 6px;
   border-radius: 6px;
-  font-size: 12px;
+  color: var(--label);
+  font-variant-numeric: tabular-nums;
 }
-.wr-list .r-field input {
-  width: 30px;
-  height: 24px;
+.wr-list .r-val b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.wr-list .r-val span {
   font-size: 12px;
+  color: var(--label-2);
+}
+.wr-list .r-val:hover {
+  background: var(--fill-4);
+}
+.wr-list .r-rec {
+  flex: none;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.wr-list .r-rec:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.r-dot.r-prog {
+  box-shadow: none;
+}
+.r-dot .r-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  stroke-width: 2.2;
+}
+.r-ring circle {
+  fill: none;
+  stroke-width: 2.2;
+}
+.r-ring .tr {
+  stroke: color-mix(in srgb, var(--c) 28%, transparent);
+}
+.r-ring .pg {
+  stroke: var(--c);
+  stroke-linecap: round;
+}
+
+/* 루틴 숫자 입력 판: 값이나 '기록'을 누르면 위젯 안에 뜬다 */
+.wval {
+  position: absolute;
+  right: 10px;
+  z-index: 10;
+  width: min(236px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--w-pop);
+  box-shadow: 0 0 0 0.5px var(--w-edge), 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+.wval-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wval-h b {
+  font-weight: 700;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wval-h span {
+  flex: none;
+  font-size: 12px;
+  color: var(--label-2);
+}
+.wval-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.wval-sb {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--fill-3);
+  color: var(--label);
+}
+.wval-sb:hover {
+  background: var(--fill-2);
+}
+.wval-sb svg.i {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.wval-num {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 4px;
+  border-bottom: 2px solid var(--accent);
+}
+.wval-num input {
+  field-sizing: content;
+  width: 4ch;
+  min-width: 2ch;
+  max-width: 7ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.wval-num input::placeholder {
+  color: var(--label-3);
+}
+.wval-num span {
+  font-size: 15px;
+  color: var(--label-2);
+}
+.wval-hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--label-2);
+  text-align: center;
+}
+.wval-b {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.wval-b .w-cap {
+  flex: 1;
+  height: 32px;
+  border-radius: 16px;
+  font-size: 13px;
 }
 
 

@@ -2,7 +2,7 @@
 // 실행: TZ=Asia/Seoul node tools/test_web.mjs   (Node 22 이상)
 
 import { parseQuick } from '../web/js/quick.js';
-import { leftOf, defaultDeadlineTime, dayWord, isLate } from '../web/js/deadline.js';
+import { leftOf, leftFull, defaultDeadlineTime, dayWord, isLate, whenText, dueEnd, endKey } from '../web/js/deadline.js';
 import { iso } from '../web/js/dates.js';
 
 const now = new Date(2026, 11, 19, 14, 30); // 2026-12-19 (토) 14:30
@@ -75,5 +75,30 @@ const late = [
   [{ title: '날짜 없음' }, false],
 ];
 for (const [t, want] of late) if (isLate(t, now) !== want) { fail++; console.log('FAIL late', t, want); }
-console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + late.length + 3} passed`);
+// 마감 목록의 날짜와 늘 보이는 남은 시간 (큰 단위 두 개까지)
+const now2 = new Date(2026, 11, 20, 9, 20); // 2026-12-20 (일) 09:20
+const F = (t) => leftFull(dueEnd(t), now2);
+const full = [
+  [F({ due_date: '2026-12-18' }), '1일 9시간 지남', 'late'],
+  [F({ due_date: '2026-12-19', due_time: '18:00' }), '15시간 20분 지남', 'late'],
+  [F({ due_date: '2026-12-20', due_time: '18:00' }), '8시간 40분 남음', 'soon'],
+  [F({ due_date: '2026-12-22' }), '2일 14시간 남음', ''],
+  [F({ due_date: '2026-12-24', due_time: '09:00' }), '3일 23시간 남음', ''],
+  [F({ due_date: '2027-01-10' }), '21일 14시간 남음', ''],
+  [F({ due_date: '2026-12-20', due_time: '09:40' }), '20분 남음', 'soon'],
+  [F({ due_date: '2026-12-20', due_time: '09:20' }), '1분 남음', 'soon'],
+  [F({ due_date: '2026-12-20', due_time: '11:20' }), '2시간 남음', 'soon'],
+  [F({ due_date: '2026-12-23', due_time: '09:20' }), '3일 남음', ''],
+  [F({ due_date: '2026-12-20', due_time: '09:00' }), '20분 지남', 'late'],
+];
+for (const [r, text, level] of full) if (r.text !== text || r.level !== level) { fail++; console.log('FAIL full', r, text, level); }
+const wt = [
+  [{ due_date: '2026-12-24', due_time: '09:00' }, '12월 24일 09:00까지'],
+  [{ due_date: '2026-12-20', due_time: '18:00' }, '12월 20일 18:00까지'],
+  [{ due_date: '2027-01-10' }, '1월 10일까지'],
+];
+for (const [t, want] of wt) if (whenText(t) !== want) { fail++; console.log('FAIL when', t, whenText(t), want); }
+if (endKey({ due_date: '2026-12-31' }) !== '2027-01-01T00:00') { fail++; console.log('FAIL endKey date'); }
+if (endKey({ due_date: '2026-12-24', due_time: '09:00' }) !== '2026-12-24T09:00') { fail++; console.log('FAIL endKey time'); }
+console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + late.length + full.length + wt.length + 5} passed`);
 process.exit(fail ? 1 : 0);

@@ -1,6 +1,6 @@
 [package]
 name = "haru-desktop"
-version = "0.6.2"
+version = "0.6.3"
 edition = "2021"
 rust-version = "1.80"
 description = "Haru 데스크톱 위젯 (Windows 바탕화면 위젯 + 캘린더 창 + 트레이)"

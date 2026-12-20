@@ -1,9 +1,9 @@
 // 할 일 패널과 편집기. 시각까지 정한 할 일은 '마감'(n시까지)으로 보여 준다.
 
 import { del, get, post, put } from './api.js';
-import { addDays, diffDays, fmtDateShort, fmtTime, iso, parseISO, today, WD } from './dates.js';
+import { addDays, fmtDateShort, fmtTime, iso, parseISO, today } from './dates.js';
 import {
-  DEADLINE_REMINDERS, DEFAULT_DEADLINE_REMINDERS, dayWord, dueAt, dueKey, isDeadline, leftOf, QUICK_TIMES, reminderText, whenText,
+  DEADLINE_REMINDERS, DEFAULT_DEADLINE_REMINDERS, dayWord, dueAt, dueEnd, endKey, isDeadline, leftFull, QUICK_TIMES, reminderText, whenText,
 } from './deadline.js';
 import { repeatControls, repeatFromRule, ruleFromRepeat } from './editor.js';
 import { parseQuick } from './quick.js';
@@ -13,36 +13,20 @@ import { confirmDialog, contextMenu, dialog, esc, icon, kindSwitch, menu, on, to
 
 const PRIO = ['', '!', '!!', '!!!'];
 
-/** 남은 시간 표시 (지나면 빨강, 하루 안이면 진하게. 그 밖에는 숨겼다가 시간이 되면 보인다) */
-export function leftHTML(t, tag = 'b') {
-  const { text, level } = leftOf(dueAt(t));
-  return `<${tag} class="left${level ? ` due-${level}` : ''}" data-due="${dueKey(t)}" data-left>${esc(text)}</${tag}>`;
-}
-
-function dueLabel(t) {
-  if (!t.due_date) return '';
-  if (isDeadline(t)) {
-    if (t.done) return esc(whenText(t));
-    // 지난 날의 마감은 날짜를 빨갛게 (남은 시간은 하루 안일 때만)
-    if (t.due_date < iso(today())) return `<span class="late">${esc(whenText(t))}</span>`;
-    return `${esc(whenText(t))} ${leftHTML(t)}`;
-  }
-  const d = parseISO(t.due_date);
-  const n = diffDays(today(), d);
-  if (n < 0) return `<span class="late">${-n}일 지남</span>`;
-  if (n === 0) return '오늘';
-  if (n === 1) return '내일';
-  if (n < 7) return `${WD[d.getDay()]}요일`;
-  return fmtDateShort(d);
+/** 남은 시간 (늘 보인다. 하루 안이면 진하게, 지나면 빨강). 덧말 줄의 오른쪽 끝에 붙는다 */
+function leftHTML(t) {
+  const { text, level } = leftFull(dueEnd(t));
+  return `<b class="left full${level ? ` due-${level}` : ''}" data-due="${endKey(t)}" data-left="full">${esc(text)}</b>`;
 }
 
 export function todoRow(t) {
   const c = todoColor(t);
   const meta = [];
-  if (t.due_date) meta.push(`<span class="due">${isDeadline(t) ? icon('clock') : ''}${dueLabel(t)}</span>`);
+  if (t.due_date) meta.push(`<span class="due">${isDeadline(t) ? icon('clock') : ''}${esc(whenText(t))}</span>`);
   if (t.repeat_text) meta.push(`<span>${icon('repeat')}${esc(t.repeat_text)}</span>`);
   if (t.checklist.length) meta.push(`<span>${icon('list')}${t.checklist.filter((x) => x.done).length}/${t.checklist.length}</span>`);
   if (t.notes) meta.push(`<span>${icon('note')}메모</span>`);
+  if (t.due_date && !t.done) meta.push(leftHTML(t));
   return `<div class="todo-row${t.done ? ' done' : ''}" data-todo="${t.id}" role="button" tabindex="0">
     <button class="tick" data-tick="${t.id}" aria-checked="${t.done}" aria-label="${esc(t.title)} ${t.done ? '완료 취소' : '완료'}" ${c ? `style="--c:${c}"` : ''}>${icon('check')}</button>
     <div class="body"><div class="title">${t.priority ? `<span class="prio" aria-label="우선순위 ${['', '낮음', '보통', '높음'][t.priority]}">${PRIO[t.priority]}</span>` : ''}${esc(t.title)}</div>
