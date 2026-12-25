@@ -984,7 +984,7 @@ impl App {
 
 /// 이미 실행 중인 Haru에 "캘린더 창 열기"를 요청
 fn signal_running_instance(data_dir: &std::path::Path) {
-    use std::io::Write;
+    use std::io::{Read, Write};
     let Ok(port) = std::fs::read_to_string(data_dir.join("desktop.port")) else { return };
     let Ok(mut s) = std::net::TcpStream::connect_timeout(
         &format!("127.0.0.1:{}", port.trim()).parse().unwrap_or_else(|_| "127.0.0.1:3000".parse().expect("addr")),
@@ -992,7 +992,11 @@ fn signal_running_instance(data_dir: &std::path::Path) {
     ) else {
         return;
     };
-    let _ = s.write_all(b"POST /api/desktop/show HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Haru: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    let _ = s.set_read_timeout(Some(Duration::from_secs(3)));
+    if s.write_all(b"POST /api/desktop/show HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Haru: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").is_ok() {
+        // 응답이 올 때까지 기다린다: 보내자마자 연결을 끊으면 서버가 요청을 처리하지 않고 버려서 창이 열리지 않는다
+        let _ = s.read(&mut [0u8; 256]);
+    }
 }
 
 fn desktop_routes(proxy: EventLoopProxy<UserEvent>) -> Router {
@@ -1161,7 +1165,10 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(4));
                     let _ = p.send_event(UserEvent::WidgetTimeout);
                 });
-                if (first_run && !autostarted) || open_main_now {
+                // 직접 실행했는데 위젯을 모두 숨겨 두었으면 아무것도 안 보이므로 캘린더 창을 연다
+                let nothing_shown = !Kind::ALL.iter().any(|k| app.wants(*k)) && app.prefs.notes.is_empty();
+                let launched_by_user = !autostarted && !args.iter().any(|a| a == "--updated");
+                if (launched_by_user && (first_run || nothing_shown)) || open_main_now {
                     app.open_main(target, None);
                 }
                 if let Some(done) = &update_done {
