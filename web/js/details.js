@@ -1,6 +1,6 @@
 // 일정·날짜 상세 팝오버
 
-import { dday, fmtDateLong, fmtRange, iso, parseDT, parseISO, reminderLabel } from './dates.js';
+import { dday, fmtDateLong, fmtRange, iso, parseDT, parseISO, reminderLabel, sameDay, today } from './dates.js';
 import { deleteOccurrence, openEventEditor } from './editor.js';
 import { calendarById, dayInfo, ensureDays, eventColor, holidayName, isCalendarVisible, loadEvents, lunarLong, state, visibleHolidays } from './store.js';
 import { del } from './api.js';
@@ -16,19 +16,18 @@ export function showEventPopover(app, occ, anchor) {
   const cal = calendarById(occ.calendar_id);
   const start = parseDT(occ.start);
   const canRoutine = occ.recurring && routineFromRule(occ.rrule, start);
-  const repeat = occ.repeat_text || (occ.is_override ? '반복 일정 (이 날만 수정됨)' : '');
+  const repeat = occ.repeat_text || (occ.is_override ? '이 날만 수정됨' : '');
   const rows = [];
+  if (occ.location) rows.push(`<dt>위치</dt><dd>${esc(occ.location)}</dd>`);
+  if (repeat) rows.push(`<dt>반복</dt><dd>${esc(repeat)}</dd>`);
   if (cal) rows.push(`<dt>캘린더</dt><dd><i class="cal-dot" style="--c:${c}"></i>${esc(cal.name)}</dd>`);
   if (occ.reminders.length) rows.push(`<dt>알림</dt><dd>${occ.reminders.map((m) => esc(reminderLabel(m, occ.all_day))).join(', ')}</dd>`);
   if (occ.url) rows.push(`<dt>링크</dt><dd><a href="${esc(occ.url)}" target="_blank" rel="noopener noreferrer">${esc(occ.url.replace(/^https?:\/\//, ''))}</a></dd>`);
   if (occ.notes) rows.push(`<dt>메모</dt><dd class="notes">${esc(occ.notes)}</dd>`);
   const html = `<div class="pop-head"><h3>${esc(occ.title)}</h3>
       <button type="button" class="btn" data-act="edit">편집</button>
-      <button type="button" class="more-circle" data-more aria-label="더 보기: 복제${canRoutine ? ', 루틴으로 옮기기' : ''}, 삭제" aria-haspopup="menu">${icon('more')}</button></div>
-    ${occ.location ? `<p class="pop-sub">${esc(occ.location)}</p>` : ''}
-    <hr class="pop-sep">
-    <p class="pop-when">${esc(fmtRange(occ))}</p>
-    <p class="pop-sub">${esc([repeat, dday(start)].filter(Boolean).join(' · '))}</p>
+      <button type="button" class="more-circle" data-more aria-label="더 보기" aria-haspopup="menu">${icon('more')}</button></div>
+    <p class="pop-whenline"><span>${esc(fmtRange(occ))}</span><span class="pop-dday">${esc(dday(start))}</span></p>
     ${rows.length ? `<hr class="pop-sep"><dl class="pop-dl">${rows.join('')}</dl>` : ''}`;
   const pop = popover(anchor, html, { label: occ.title });
   pop.el.tabIndex = -1;
@@ -76,7 +75,7 @@ export function showEventPopover(app, occ, anchor) {
       { label: '복제', kbd: 'Ctrl+D', act: () => act('copy') },
       canRoutine ? { label: '루틴으로 옮기기…', act: () => act('routine') } : null,
       '-',
-      { label: '삭제…', kbd: 'Delete', danger: true, act: () => act('delete') },
+      { label: occ.recurring ? '삭제…' : '삭제', kbd: 'Delete', danger: true, act: () => act('delete') },
     ], { label: '일정 메뉴' });
   });
   // Delete: 지우기 · Ctrl+D: 복제 · Enter: 편집
@@ -116,18 +115,18 @@ export async function showDayPopover(app, date, anchor) {
   const extra = [...info.terms, ...info.obs];
   const evs = eventsOn(events, date);
   const todos = state.todos.filter((t) => t.due_date === k && isCalendarVisible(t.calendar_id));
-  const html = `<div class="pop-head"><h3>${esc(fmtDateLong(date, true))}</h3></div>
-    <p class="pop-sub">${esc([lunarLong(info), dday(date), ...extra].filter(Boolean).join(' · '))}</p>
+  const html = `<div class="pop-head"><h3>${esc(fmtDateLong(date, true))}</h3><span class="pop-dday">${esc(dday(date))}</span></div>
+    <p class="pop-sub pop-notes">${[lunarLong(info), ...extra].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</p>
     ${holsHTML ? `<div class="pop-hols">${holsHTML}</div>` : ''}
     ${evs.length || todos.length ? `<div class="pop-list">${evs.map((o) => eventRowHTML(o, date)).join('')}${todos.map((t) => todoRowHTML(t)).join('')}</div>` : ''}
     <div class="pop-actions">
-      <button type="button" class="btn btn-ghost" data-act="day">하루 보기</button>
-      <button type="button" class="btn btn-primary" data-act="new">새 일정</button>
+      <button type="button" class="btn" data-act="day">하루 보기</button>
+      <button type="button" class="btn" data-act="new">새 일정</button>
     </div>`;
   const pop = popover(anchor, html, { label: fmtDateLong(date, true) });
   on(pop.el, 'click', '[data-act]', (_, b) => {
     pop.close();
-    if (b.dataset.act === 'new') app.newEvent({ start: date, allDay: true });
+    if (b.dataset.act === 'new') app.newEvent(sameDay(date, today()) ? {} : { start: new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9) });
     else app.go(date, 'day');
   });
   on(pop.el, 'click', '[data-tick]', (e, b) => {

@@ -132,7 +132,7 @@ pub async fn holidays_feed(ApiQuery(q): ApiQuery<HolidayFeedQuery>) -> AppResult
     let name = match countries.as_slice() {
         [Country::Kr] => "한국 공휴일",
         [Country::Jp] => "일본 공휴일",
-        _ => "한국·일본 공휴일",
+        _ => "한국, 일본 공휴일",
     };
     let mut w = Writer::new(name, "Asia/Seoul");
     let with_flag = countries.len() > 1;

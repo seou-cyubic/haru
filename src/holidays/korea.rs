@@ -330,7 +330,7 @@ fn substitutes(year: i32, base: &[Base]) -> Vec<Holiday> {
                 }
             }
             for _ in 1..on_day.len() {
-                sources.push(names.join("·"));
+                sources.push(names.join(", "));
             }
         }
         for src in sources {

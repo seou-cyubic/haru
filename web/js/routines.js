@@ -3,7 +3,9 @@
 import { del, get, post, put } from './api.js';
 import { addDays, addMonths, fmtDateLong, fmtTime, iso, monthWeeks, parseDT, parseISO, sameDay, today, WD, weekdayNames } from './dates.js';
 import { activeRoutines, loadRoutines, loadRoutinesOn, nowLocal, routineById, saveRoutineRecord, state } from './store.js';
-import { confirmDialog, dialog, esc, icon, menu, on, popover, PRESET_NAMES, PRESETS, toast, toastError } from './ui.js';
+import {
+  colorPicker, compact, confirmDialog, dateFields, dialog, emptyState, esc, icon, menu, on, popover, PRESETS, toast, toastError,
+} from './ui.js';
 
 // ───────── 표시 문자열 ─────────
 
@@ -28,37 +30,38 @@ export function daysText(mask) {
   if (mask === 127) return '매일';
   if (mask === 62) return '평일';
   if (mask === 65) return '주말';
-  return DAY_ORDER.filter((d) => mask & (1 << d))
+  return `${DAY_ORDER.filter((d) => mask & (1 << d))
     .map((d) => WD[d])
-    .join('·');
+    .join(', ')}요일`;
 }
 
-/** 예: "매일 · 오전 4:00에 초기화", "매주 월요일 자정에 초기화" */
+/** 예: "매일 04:00에 초기화", "매주 월요일 자정에 초기화". 요일이 여럿이면 두 도막으로 나눈다 */
 export function ruleText(r) {
   const t = clock(r.reset_time);
   if (r.period === 'weekly') return `매주 ${WD[r.reset_weekday]}요일 ${t}에 초기화`;
   if (r.period === 'monthly') return `매월 ${r.reset_day === 31 ? '말일' : `${r.reset_day}일`} ${t}에 초기화`;
-  return `${daysText(r.days)} · ${t}에 초기화`;
+  return `${daysText(r.days)}${r.days === 127 ? ' ' : '\n'}${t}에 초기화`;
 }
+const ruleSpans = (r) => ruleText(r).split('\n').map((x) => `<span>${esc(x)}</span>`).join('');
 
-/** 초기화까지 남은 시간: "7시간 남음" */
+/** 초기화까지: "7시간 뒤 초기화" */
 export function resetIn(r) {
   const ms = parseDT(r.current.ends_at) - Date.now();
   if (ms <= 60000) return '곧 초기화';
   const m = Math.round(ms / 60000);
-  if (m < 60) return `${m}분 남음`;
+  if (m < 60) return `${m}분 뒤 초기화`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}시간 남음`;
-  return `${Math.floor(h / 24)}일 남음`;
+  if (h < 24) return `${h}시간 뒤 초기화`;
+  return `${Math.floor(h / 24)}일 뒤 초기화`;
 }
 
-/** 기간 이름: 12월 19일 / 12.14 – 12.20 / 12월 */
+/** 기간 이름: 12월 19일 / 12월 14일 – 20일 / 12월 */
 export function periodText(r, slot) {
   const a = parseISO(slot.first_day);
   const b = parseISO(slot.last_day);
   if (r.period === 'daily') return `${a.getMonth() + 1}월 ${a.getDate()}일`;
   if (r.period === 'monthly' && a.getDate() === 1) return `${a.getMonth() + 1}월`;
-  return `${a.getMonth() + 1}.${a.getDate()} – ${b.getMonth() + 1}.${b.getDate()}`;
+  return `${a.getMonth() + 1}월 ${a.getDate()}일 – ${a.getMonth() === b.getMonth() ? '' : `${b.getMonth() + 1}월 `}${b.getDate()}일`;
 }
 
 function streakText(r) {
@@ -71,7 +74,13 @@ function totalText(r) {
   return r.totals.year ? `올해 ${fmtValue(r, r.totals.year)}` : '';
 }
 
-const STATUS_WORD = { done: '함', missed: '안 함', open: '진행 중', none: '기록 없음', future: '' };
+const STATUS_WORD = { done: '완료', missed: '미완료', open: '진행 중', none: '기록 없음', future: '' };
+
+/** 완료한 수와 전체 수. 쉬는 날인 루틴은 기록이 있을 때만 센다 */
+export function tally(slots) {
+  const due = slots.filter((s) => s.scheduled || s.status === 'done' || s.status === 'missed');
+  return { done: due.filter((s) => s.status === 'done').length, all: due.length };
+}
 
 // ───────── 체크리스트 한 줄 ─────────
 
@@ -88,10 +97,11 @@ function progressRing(pct) {
 }
 
 /**
+ * left: 초기화까지 남은 시간 (묶음 머리에 이미 적었으면 끈다)
  * valueText: 숫자 루틴의 값을 입력 칸 대신 글자로 (위젯). 비어 있으면 '기록' 단추,
  * 왼쪽 동그라미는 목표까지 차오르는 고리이고 목표를 채우면 체크. 누르면 위젯이 입력 판을 띄운다.
  */
-export function routineRowHTML(r, slot = r.current, { period = false, meta = true, sortable = false, valueText = false } = {}) {
+export function routineRowHTML(r, slot = r.current, { period = false, meta = true, sortable = false, valueText = false, left = true } = {}) {
   const st = slot.status;
   const open = slot.state === 'open';
   const future = slot.state === 'future';
@@ -101,7 +111,7 @@ export function routineRowHTML(r, slot = r.current, { period = false, meta = tru
   if (period && r.period !== 'daily') bits.push(periodText(r, slot));
   if (meta) {
     if (open && !slot.scheduled && st !== 'done') bits.push('오늘은 쉬는 날');
-    if (st === 'missed') bits.push(`<span class="r-miss">안 함</span>`);
+    if (st === 'missed') bits.push('미완료');
     if (open) {
       const sk = streakText(r);
       if (sk) bits.push(sk);
@@ -113,13 +123,13 @@ export function routineRowHTML(r, slot = r.current, { period = false, meta = tru
         if (t) bits.push(esc(t));
       }
     }
-    if (open) bits.push(resetIn(r));
+    if (open && left) bits.push(resetIn(r));
   }
-  const metaHTML = bits.filter(Boolean).length ? `<span class="r-meta">${bits.filter(Boolean).join(' · ')}</span>` : '';
+  const metaHTML = bits.filter(Boolean).length ? `<span class="r-meta">${bits.filter(Boolean).map((x) => `<span>${x}</span>`).join('')}</span>` : '';
   const head = `<div class="r-main" data-r-open role="button" tabindex="-1"><span class="r-title">${esc(r.title)}</span>${metaHTML}</div>`;
   const attrs = `class="${cls.join(' ')}" data-rid="${r.id}" data-period="${slot.period}" style="--c:${esc(r.color)}"`;
   const grip = sortable
-    ? `<button type="button" class="r-grip" data-r-drag aria-label="${esc(r.title)} 순서 바꾸기 (위·아래 화살표)" title="끌어서 순서 바꾸기">${icon('grip')}</button>`
+    ? `<button type="button" class="r-grip" data-r-drag aria-label="${esc(r.title)} 순서 바꾸기 (위아래 화살표)" title="끌어서 순서 바꾸기">${icon('grip')}</button>`
     : '';
   if (r.kind === 'number' && valueText) {
     const v = slot.value;
@@ -142,7 +152,7 @@ export function routineRowHTML(r, slot = r.current, { period = false, meta = tru
   }
   const done = st === 'done';
   return `<div ${attrs}>
-    <button type="button" class="tick r-tick" data-r-tick aria-checked="${done}" aria-label="${esc(r.title)} ${done ? '체크 풀기' : '체크'}" ${future ? 'disabled' : ''}>${icon('check')}</button>${head}${grip}</div>`;
+    <button type="button" class="tick r-tick" data-r-tick aria-checked="${done}" aria-label="${esc(r.title)} ${done ? '완료 취소' : '완료'}" ${future ? 'disabled' : ''}>${icon('check')}</button>${head}${grip}</div>`;
 }
 
 /** 입력값 → 숫자 (빈칸은 null). 쉼표 소수점도 받는다. */
@@ -186,7 +196,7 @@ export function bindRoutineRows(root, after) {
     const value = parseValue(input.value);
     const before = input.defaultValue;
     if (value === undefined) {
-      toast('숫자로 적어 주세요 (예: 5.2)');
+      toast('숫자로 적어 주세요.');
       input.value = before;
       return;
     }
@@ -230,17 +240,19 @@ export function keepFocus(root, draw) {
 
 let showArchived = false;
 
-const EMPTY_HTML = `<div class="rp-empty">
-  <p class="rp-empty-title">매일·매주·매월 하는 일을 루틴으로 만들어 두세요</p>
-  <p class="hint">여기서 체크하면 초기화 시각에 체크가 풀리고, 그때까지 체크했는지에 따라 캘린더에 한 날·안 한 날로 남습니다.
-    “달리기 __ km”처럼 숫자를 적는 루틴도 만들 수 있습니다.</p>
-  <button class="btn btn-primary" data-r-new>${icon('plus')}루틴 만들기</button></div>`;
+const EMPTY_HTML = emptyState('루틴 없음', 'data-r-new', '새 루틴');
 
 function archivedRow(r) {
   return `<div class="r-row archived" data-rid="${r.id}" style="--c:${esc(r.color)}">
     <span class="r-dot" aria-hidden="true"></span>
-    <div class="r-main" data-r-open role="button" tabindex="-1"><span class="r-title">${esc(r.title)}</span><span class="r-meta">${esc(ruleText(r))}</span></div>
-    <button type="button" class="btn btn-sm" data-r-restore="${r.id}">되돌리기</button></div>`;
+    <div class="r-main" data-r-open role="button" tabindex="-1"><span class="r-title">${esc(r.title)}</span><span class="r-meta">${ruleSpans(r)}</span></div>
+    <button type="button" class="btn btn-sm" data-r-restore="${r.id}">보관 해제</button></div>`;
+}
+
+/** 묶음에서 가장 많은 루틴이 함께 초기화되는 시각의 루틴 하나 */
+function commonReset(items) {
+  const count = (r) => items.filter((x) => x.current.ends_at === r.current.ends_at).length;
+  return items.reduce((best, r) => (count(r) > count(best) ? r : best));
 }
 
 export function renderRoutinePanel(panel) {
@@ -254,18 +266,19 @@ export function renderRoutinePanel(panel) {
   const parts = groups.map(([p, label]) => {
     const items = list.filter((r) => r.period === p);
     if (!items.length) return '';
-    const due = items.filter((r) => r.current.scheduled);
-    const done = due.filter((r) => r.current.status === 'done').length;
-    return `<section class="tp-group rp-group"><h3 class="ish"><span>${label}</span><small class="rp-count${due.length && done === due.length ? ' all' : ''}">${done}/${due.length}</small></h3>
-      ${items.map((r) => routineRowHTML(r, r.current, { sortable: true })).join('')}</section>`;
+    const { done, all } = tally(items.map((r) => r.current));
+    // 초기화 시각은 묶음 머리에 한 번만. 시각이 다른 루틴은 그 줄에 따로 적는다
+    const main = commonReset(items);
+    return `<section class="tp-group rp-group"><h3 class="ish"><span>${label}</span><small class="rp-reset">${esc(resetIn(main))}</small><small class="rp-count${all && done === all ? ' all' : ''}">${done}/${all}</small></h3>
+      ${items.map((r) => routineRowHTML(r, r.current, { sortable: true, left: r.current.ends_at !== main.current.ends_at })).join('')}</section>`;
   });
   const archived = state.routines.filter((r) => r.archived);
   const scroll = panel.querySelector('.rp-list')?.scrollTop || 0;
   keepFocus(panel, () => {
     panel.innerHTML = `
       <header class="ih"><h2>루틴</h2><span class="ih-tools">
-        <button type="button" class="icon-btn glass" data-r-more aria-haspopup="menu" aria-label="루틴 옵션: 보관한 루틴 보기">${icon('more')}</button>
-        <button type="button" class="icon-btn prom" data-r-new aria-label="새 루틴">${icon('plus')}</button></span></header>
+        <button type="button" class="icon-btn glass" data-r-more aria-haspopup="menu" aria-label="루틴 옵션"${archived.length ? '' : ' hidden'}>${icon('more')}</button>
+        <button type="button" class="icon-btn glass" data-r-new aria-label="새 루틴">${icon('plus')}</button></span></header>
       <div class="isc rp-list">
         ${list.length ? parts.join('') : EMPTY_HTML}
         ${
@@ -362,12 +375,9 @@ export function bindRoutinePanel(panel, app) {
   on(panel, 'click', '[data-r-more]', (_, b) => {
     const archived = state.routines.filter((r) => r.archived).length;
     menu(b, [
-      { label: '새 루틴…', act: () => openRoutineEditor(app) },
-      '-',
       {
-        label: archived ? `보관한 루틴 보기 (${archived})` : '보관한 루틴 없음',
-        checked: showArchived && !!archived,
-        disabled: !archived,
+        label: `보관한 루틴 보기 (${archived})`,
+        checked: showArchived,
         act: () => {
           showArchived = !showArchived;
           renderRoutinePanel(panel);
@@ -385,7 +395,6 @@ export function bindRoutinePanel(panel, app) {
       await post(`/api/routines/${b.dataset.rRestore}/archive`, { archived: false, now: nowLocal() });
       await loadRoutines();
       app.routinesChanged();
-      toast('루틴을 되돌림');
     } catch (e) {
       toastError(e);
     }
@@ -394,7 +403,8 @@ export function bindRoutinePanel(panel, app) {
 
 // ───────── 만들기·고치기 ─────────
 
-export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = null, note = '' } = {}) {
+/** heading: 창 이름을 바꿀 때 ('루틴으로 옮기기') */
+export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = null, heading = '' } = {}) {
   const editing = !!r;
   const f = r
     ? { ...r, target: r.target ?? '' }
@@ -420,19 +430,17 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
       .map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(cur) === String(v)}" ${locked && (name === 'kind' || name === 'period') ? 'disabled' : ''}>${l}</button>`)
       .join('')}</div>`;
   const body = `<form class="r-form" autocomplete="off" novalidate>
-    ${note ? `<p class="group-foot r-note">${esc(note)}</p>` : ''}
     <section class="group"><div class="group-list">
-      <div class="group-row"><input class="row-input title-input" name="title" placeholder="루틴 이름 (예: 물 2L 마시기, 달리기)" aria-label="루틴 이름" maxlength="100" value="${esc(f.title)}"></div>
+      <div class="group-row"><input class="row-input title-input" name="title" placeholder="이름" aria-label="루틴 이름" maxlength="100" value="${esc(f.title)}"></div>
     </div></section>
     <section class="group"><div class="group-list">
-      <div class="group-row"><span class="row-text">기록 방식</span>${seg('kind', [['check', '체크'], ['number', '숫자 적기']], f.kind)}</div>
-      <div class="group-row" data-show="number"><span class="row-text">단위</span><input class="input pill r-short" name="unit" maxlength="12" placeholder="km, 쪽, 분" aria-label="단위" value="${esc(f.unit)}"></div>
-      <div class="group-row" data-show="number"><span class="row-text">목표<small>선택</small></span><input class="input pill r-short" name="target" inputmode="decimal" placeholder="예: 3" aria-label="목표" value="${esc(String(f.target))}"></div>
-    </div>
-    <p class="group-foot" data-show="number">목표를 적으면 목표 이상인 날, 적지 않으면 숫자를 적은 날이 ‘한 날’이 됩니다.</p></section>
+      <div class="group-row"><span class="row-text">기록 방식</span>${seg('kind', [['check', '체크'], ['number', '숫자']], f.kind)}</div>
+      <div class="group-row" data-show="number"><span class="row-text">단위</span><input class="input pill r-short" name="unit" maxlength="12" placeholder="없음" aria-label="단위" value="${esc(f.unit)}"></div>
+      <div class="group-row" data-show="number"><span class="row-text">목표</span><input class="input pill r-short" name="target" inputmode="decimal" placeholder="없음" aria-label="목표" value="${esc(String(f.target))}"></div>
+    </div></section>
     <section class="group"><div class="group-list">
       <div class="group-row"><span class="row-text">주기</span>${seg('period', [['daily', '매일'], ['weekly', '매주'], ['monthly', '매월']], f.period)}</div>
-      <div class="group-row wrap" data-show="daily"><span class="row-text">하는 요일<small>고르지 않은 요일은 ‘안 한 날’로 남기지 않음</small></span><span class="r-days" role="group" aria-label="하는 요일">${DAY_ORDER.map(
+      <div class="group-row days-row" data-show="daily"><span class="row-text">요일</span><span class="r-days" role="group" aria-label="요일">${DAY_ORDER.map(
         (d) => `<button type="button" class="day-circle" data-day="${d}" aria-pressed="${!!(f.days & (1 << d))}" aria-label="${WD[d]}요일">${WD[d]}</button>`,
       ).join('')}</span></div>
       <div class="group-row" data-show="weekly"><span class="row-text">초기화 요일</span><select class="select pop-select" name="reset_weekday" aria-label="초기화 요일">${DAY_ORDER.map(
@@ -443,22 +451,20 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
         .join('')}</select></div>
       <div class="group-row"><span class="row-text">초기화 시각</span><input class="input pill" type="time" name="reset_time" value="${esc(f.reset_time)}" aria-label="초기화 시각" required></div>
     </div>
-    ${locked ? '<p class="group-foot">기록이 쌓인 루틴은 주기와 기록 방식을 바꿀 수 없습니다. 새 루틴을 만들어 주세요.</p>' : ''}
-    <p class="group-foot" data-reset-hint></p></section>
+    ${locked ? '<p class="group-foot">기록이 쌓인 루틴은 주기와 기록 방식을 바꿀 수 없습니다. 새 루틴을 만들어 주세요.</p>' : ''}</section>
     <section class="group"><div class="group-list">
-      <div class="group-row wrap"><span class="row-text">색</span><span class="r-colors color-row" role="group" aria-label="색">${PRESETS.map(
-        (c, i) => `<button type="button" class="color-dot" style="--c:${c}" data-color="${c}" aria-label="${PRESET_NAMES[i]}" title="${PRESET_NAMES[i]}" aria-pressed="${c === f.color}">${c === f.color ? icon('check') : ''}</button>`,
-      ).join('')}</span></div>
-      <label class="group-row"><span class="row-text">캘린더에 표시<small>한 날·안 한 날을 캘린더에 점으로</small></span><input type="checkbox" class="switch" name="show_in_calendar" ${f.show_in_calendar ? 'checked' : ''}></label>
+      <div class="group-row"><span class="row-text">색</span><button type="button" class="well" data-color style="--c:${esc(f.color)}" aria-label="루틴 색"></button></div>
+      <label class="group-row"><span class="row-text">캘린더에 표시</span><input type="checkbox" class="switch" name="show_in_calendar" ${f.show_in_calendar ? 'checked' : ''}></label>
     </div></section>
+    <p class="error-text" data-error hidden></p>
   </form>`;
   const foot = `${
     editing
-      ? `<button type="button" class="btn btn-danger" data-r-delete>루틴 삭제</button>
+      ? `<button type="button" class="btn btn-danger" data-r-delete>삭제…</button>
          <button type="button" class="btn btn-ghost" data-r-archive>보관</button>`
       : ''
   }<span class="spacer"></span><button type="button" class="btn" data-close>취소</button><button type="button" class="btn btn-primary" data-r-save>${editing ? '완료' : '추가'}</button>`;
-  const dl = dialog({ title: editing ? '루틴 편집' : '새 루틴', body, foot, className: 'r-editor' });
+  const dl = dialog({ title: heading || (editing ? '루틴 편집' : '새 루틴'), body, foot, className: 'r-editor' });
   const form = dl.el.querySelector('form');
 
   const sync = () => {
@@ -466,18 +472,9 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
       const v = el.dataset.show;
       el.hidden = !(v === f.kind || v === f.period);
     });
-    const t = form.reset_time.value || '00:00';
-    const when =
-      f.period === 'daily'
-        ? `매일 ${clock(t)}`
-        : f.period === 'weekly'
-          ? `매주 ${WD[Number(form.reset_weekday.value)]}요일 ${clock(t)}`
-          : `매월 ${Number(form.reset_day.value) === 31 ? '말일' : `${form.reset_day.value}일`} ${clock(t)}`;
-    form.querySelector('[data-reset-hint]').textContent =
-      `${when}이 되면 체크가 풀립니다. 그때까지 체크했으면 ‘한 날’, 아니면 ‘안 한 날’로 캘린더에 남고, 나중에 고칠 수 있습니다.` +
-      (f.period === 'daily' ? ' 밤늦게 하는 일이라면 오전 4:00처럼 정해 두세요.' : '');
   };
   sync();
+  dateFields(form);
   on(form, 'click', '[data-seg] button', (_, b) => {
     const name = b.closest('[data-seg]').dataset.seg;
     f[name] = b.dataset.v;
@@ -490,28 +487,27 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
     b.setAttribute('aria-pressed', String(!!(f.days & bit)));
   });
   on(form, 'click', '[data-color]', (_, b) => {
-    f.color = b.dataset.color;
-    form.querySelectorAll('[data-color]').forEach((x) => {
-      const onIt = x === b;
-      x.setAttribute('aria-pressed', String(onIt));
-      x.innerHTML = onIt ? icon('check') : '';
-    });
+    colorPicker(b, f.color, (c) => {
+      f.color = c;
+      b.style.setProperty('--c', c);
+    }, { title: '루틴 색' });
   });
   form.addEventListener('input', sync);
   form.addEventListener('submit', (e) => e.preventDefault());
 
+  const errEl = form.querySelector('[data-error]');
+  const fail = (msg, el) => {
+    errEl.textContent = msg;
+    errEl.hidden = false;
+    el?.focus();
+  };
   const submit = async () => {
+    errEl.hidden = true;
     const title = form.title.value.trim();
-    if (!title) {
-      form.title.focus();
-      return toast('루틴 이름을 적어 주세요');
-    }
-    if (f.period === 'daily' && !(f.days & 127)) return toast('하는 요일을 하나 이상 골라 주세요');
+    if (!title) return fail('이름을 적어 주세요.', form.title);
+    if (f.period === 'daily' && !(f.days & 127)) return fail('요일을 하나 이상 골라 주세요.');
     const target = parseValue(form.target.value);
-    if (f.kind === 'number' && target === undefined) {
-      form.target.focus();
-      return toast('목표는 숫자로 적어 주세요');
-    }
+    if (f.kind === 'number' && target === undefined) return fail('목표는 숫자로 적어 주세요.', form.target);
     const payload = {
       title,
       kind: f.kind,
@@ -536,7 +532,7 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
       if (!editing) app.toggleRoutinePanel(true);
       if (created) await onCreated?.(created);
     } catch (err) {
-      toastError(err);
+      fail(err.message);
     }
   };
   dl.el.querySelector('[data-r-save]').addEventListener('click', submit);
@@ -546,8 +542,8 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
     await archiveRoutine(app, r);
   });
   dl.el.querySelector('[data-r-delete]')?.addEventListener('click', async () => {
-    const ok = await confirmDialog(`‘${r.title}’ 루틴과 지금까지의 기록을 모두 지울까요?\n기록을 남기고 싶다면 ‘보관’을 쓰세요.`, {
-      title: '루틴 삭제',
+    const ok = await confirmDialog('지금까지의 기록도 함께 삭제되며 되돌릴 수 없습니다. 기록을 남기려면 보관해 주세요.', {
+      title: `‘${r.title}’ 루틴을 삭제하겠습니까?`,
       ok: '삭제',
       danger: true,
     });
@@ -557,12 +553,16 @@ export function openRoutineEditor(app, r = null, { prefill = {}, onCreated = nul
       await loadRoutines();
       dl.close();
       app.routinesChanged();
-      toast('루틴을 삭제함');
     } catch (err) {
       toastError(err);
     }
   });
-  if (!editing) setTimeout(() => form.title.focus(), 30);
+  if (!editing || !compact()) {
+    setTimeout(() => {
+      form.title.focus();
+      form.title.setSelectionRange(form.title.value.length, form.title.value.length);
+    }, 30);
+  }
 }
 
 async function archiveRoutine(app, r) {
@@ -570,9 +570,9 @@ async function archiveRoutine(app, r) {
     await post(`/api/routines/${r.id}/archive`, { archived: true, now: nowLocal() });
     await loadRoutines();
     app.routinesChanged();
-    toast(`‘${r.title}’ 보관함 · 기록은 그대로 남음`, {
+    toast(`‘${r.title}’ 루틴을 보관함`, {
       action: {
-        label: '되돌리기',
+        label: '실행 취소',
         fn: async () => {
           await post(`/api/routines/${r.id}/archive`, { archived: false, now: nowLocal() }).catch(toastError);
           await loadRoutines();
@@ -605,19 +605,19 @@ export function routineFromRule(rule, startDate) {
  */
 export function convertToRoutine(app, { title, rule, start, color, what, remove }) {
   const base = routineFromRule(rule, start);
-  if (!base) return toast('매일·매주·매월 반복만 루틴으로 옮길 수 있습니다');
+  if (!base) return toast('매일, 매주, 매월 반복만 루틴으로 옮길 수 있습니다.');
   openRoutineEditor(app, null, {
     prefill: { title, color, ...base },
-    note: `반복 ${what} ‘${title}’${josa(title, '을', '를')} 루틴으로 옮깁니다. 만든 뒤 원래 반복 ${what}${josa(what, '을', '를')} 지울지 묻습니다.`,
+    heading: '루틴으로 옮기기',
     onCreated: async () => {
-      const ok = await confirmDialog(`루틴을 만들었습니다.\n캘린더에 있던 반복 ${what} ‘${title}’${josa(title, '은', '는')} 지울까요?`, {
-        title: '원래 반복 지우기',
-        ok: '지우기',
+      const ok = await confirmDialog(`루틴을 만들었습니다. 원래 반복 ${what}${josa(what, '은', '는')} 아직 캘린더에 남아 있습니다.`, {
+        title: `원래 반복 ${what}${josa(what, '을', '를')} 삭제하겠습니까?`,
+        ok: '삭제',
+        danger: true,
       });
       if (!ok) return;
       try {
         await remove();
-        toast(`반복 ${what}${josa(what, '을', '를')} 지우고 루틴으로 옮겼습니다`);
       } catch (e) {
         toastError(e);
       }
@@ -634,7 +634,7 @@ function editValue(anchor, r, slot) {
     const pop = popover(
       anchor,
       `<form class="r-value-pop" autocomplete="off">
-        <div class="pop-sub">${esc(r.title)} · ${esc(periodText(r, slot))}</div>
+        <div class="r-value-head"><b>${esc(r.title)}</b><span>${esc(periodText(r, slot))}</span></div>
         <div class="r-value-line"><input class="input" inputmode="decimal" value="${slot.value == null ? '' : esc(String(slot.value))}" aria-label="기록값">
           ${r.unit ? `<span class="unit">${esc(r.unit)}</span>` : ''}</div>
         <div class="r-value-foot"><button type="button" class="btn btn-sm btn-ghost" data-clear ${slot.value == null ? 'disabled' : ''}>지우기</button>
@@ -656,7 +656,7 @@ function editValue(anchor, r, slot) {
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = parseValue(input.value);
-      if (v === undefined) return toast('숫자로 적어 주세요 (예: 5.2)');
+      if (v === undefined) return toast('숫자로 적어 주세요.');
       save(v);
     });
     form.querySelector('[data-clear]').addEventListener('click', () => save(null));
@@ -677,8 +677,8 @@ export function openRoutineHistory(app, id) {
     title: r0.title,
     className: 'r-history',
     body: '<div class="rh"><p class="hint" style="padding:40px 0;text-align:center">불러오는 중…</p></div>',
-    foot: `<button type="button" class="btn btn-ghost" data-r-edit>${icon('edit')}편집</button>
-      <button type="button" class="btn btn-ghost" data-r-archive>보관</button><span class="spacer"></span><button type="button" class="btn btn-primary" data-close>닫기</button>`,
+    foot: `<button type="button" class="btn btn-ghost" data-r-edit>편집</button>
+      <button type="button" class="btn btn-ghost" data-r-archive>보관</button><span class="spacer"></span><button type="button" class="btn btn-primary" data-close>완료</button>`,
   });
   const box = dl.el.querySelector('.rh');
   let seq = 0;
@@ -691,7 +691,7 @@ export function openRoutineHistory(app, id) {
     if (k === iso(today())) cls.push('today');
     const value = slot && r.kind === 'number' && slot.value != null ? `<span class="rh-v">${esc(fmtNum(slot.value))}</span>` : '';
     const word = slot ? STATUS_WORD[st] : '';
-    const title = slot ? `${periodText(r, slot)}${word ? ` · ${word}` : ''}${slot.value != null ? ` · ${fmtValue(r, slot.value)}` : ''}` : '';
+    const title = slot ? [periodText(r, slot), word, slot.value != null ? fmtValue(r, slot.value) : ''].filter(Boolean).join(', ') : '';
     const clickable = slot && slot.state !== 'future';
     return `<button type="button" class="${cls.join(' ')}" ${clickable ? `data-p="${slot.period}"` : 'disabled'} title="${esc(title)}" aria-label="${esc(title || label)}">
       <span class="rh-n">${label}</span>${value}</button>`;
@@ -753,20 +753,17 @@ export function openRoutineHistory(app, id) {
     const title = yearMode ? `${cursor.getFullYear()}년` : `${cursor.getFullYear()}년 ${cursor.getMonth() + 1}월`;
     box.style.setProperty('--c', r.color);
     box.innerHTML = `
-      <div class="rh-rule" style="--c:${esc(r.color)}"><span class="rh-swatch"></span>${esc(ruleText(r))}${
-        r.kind === 'number' ? ` · ${r.target != null ? `목표 ${esc(fmtValue(r, r.target))}` : '숫자를 적은 날이 한 날'}` : ''
-      }</div>
+      <div class="rh-rule" style="--c:${esc(r.color)}"><span class="rh-swatch"></span>${ruleSpans(r)}${r.kind === 'number' && r.target != null ? `<span>목표 ${esc(fmtValue(r, r.target))}</span>` : ''}</div>
       <div class="rh-stats">
         <div><span>연속</span><b>${r.streak}<small>${unitWord}</small></b></div>
-        <div><span>가장 길게</span><b>${r.best}<small>${unitWord}</small></b></div>
-        <div><span>${yearMode ? '올해' : '이달'} 한 ${unitWord}</span><b>${s.done}<small>/${s.tracked}${rate == null ? '' : ` · ${rate}%`}</small></b></div>
+        <div><span>최장 연속</span><b>${r.best}<small>${unitWord}</small></b></div>
+        <div><span>${yearMode ? '올해' : '이달'} 완료</span><b>${s.done}<small>/${s.tracked}${unitWord}</small></b>${rate == null ? '' : `<em>${rate}%</em>`}</div>
         ${r.kind === 'number' ? `<div><span>${yearMode ? '올해' : '이달'} 합계</span><b>${esc(fmtNum(s.sum))}<small>${r.unit ? esc(r.unit) : ''}</small></b></div>` : ''}
       </div>
       <div class="rh-nav"><button type="button" class="icon-btn glass" data-step="-1" aria-label="${yearMode ? '이전 해' : '이전 달'}">${icon('chevL')}</button>
         <b>${title}</b><button type="button" class="icon-btn glass" data-step="1" aria-label="${yearMode ? '다음 해' : '다음 달'}">${icon('chevR')}</button>
-        <span class="spacer"></span><span class="rh-legend"><i class="s-done"></i>한 날<i class="s-missed"></i>안 한 날<i class="s-open"></i>진행 중</span></div>
-      <div style="--c:${esc(r.color)}">${grid}</div>
-      <p class="hint rh-tip">${r.kind === 'number' ? '칸을 누르면 그 기간의 숫자를 고칠 수 있습니다.' : '칸을 누르면 한 날 ↔ 안 한 날을 바꿀 수 있습니다.'}</p>`;
+        <span class="spacer"></span><span class="rh-legend"><span><i class="s-done"></i>완료</span><span><i class="s-missed"></i>미완료</span><span><i class="s-open"></i>진행 중</span></span></div>
+      <div style="--c:${esc(r.color)}">${grid}</div>`;
   };
 
   box.addEventListener('click', async (e) => {
@@ -800,7 +797,7 @@ export function openRoutineHistory(app, id) {
   });
   const arch = dl.el.querySelector('[data-r-archive]');
   if (r0.archived) {
-    arch.textContent = '되돌리기';
+    arch.textContent = '보관 해제';
     arch.addEventListener('click', async () => {
       dl.close();
       await post(`/api/routines/${id}/archive`, { archived: false, now: nowLocal() }).catch(toastError);
@@ -818,19 +815,18 @@ export function openRoutineHistory(app, id) {
 
 // ───────── 캘린더 표시 ─────────
 
-/** 캘린더 칸의 루틴 표시 (작은 동그라미: 채움 = 한 날, 테두리 = 안 한 날) */
-export function routineMarksHTML(list, { max = 10 } = {}) {
-  if (!list?.length) return '';
-  const items = [];
-  for (const x of list.slice(0, max)) {
-    const r = routineById(x.routine_id);
-    if (!r) continue;
-    const label = `${r.title} · ${STATUS_WORD[x.status] || ''}${x.value != null ? ` ${fmtValue(r, x.value)}` : ''}`;
-    items.push(`<span class="rm ${x.status}" style="--c:${esc(r.color)}" title="${esc(label)}"></span>`);
-  }
-  if (!items.length) return '';
-  const more = list.length > max ? `<span class="rm-more">+${list.length - max}</span>` : '';
-  return `<span class="rmarks" data-rmarks role="button" tabindex="-1" aria-label="루틴 기록 ${list.length}개">${items.join('')}${more}</span>`;
+/** 지금 기간이 k에 끝나는데 아직 하지 않은 루틴인지 (서버의 기록에는 한 것과 지난 것만 있다) */
+const leftOn = (r, k) =>
+  !r.archived && r.show_in_calendar && r.current.scheduled && r.current.status === 'open' && r.current.value == null && r.current.last_day === k && k <= iso(today());
+
+/** 캘린더 날짜 k의 루틴 표시: 완료한 수/전체 수 (오늘은 아직 하지 않은 것도 전체 수에 넣는다) */
+export function routineMarksHTML(list, k) {
+  const rec = new Map((list || []).map((x) => [x.routine_id, x]));
+  const rows = state.routines.map((r) => ({ r, x: rec.get(r.id) || (leftOn(r, k) ? r.current : null) })).filter(({ x }) => x);
+  if (!rows.length) return '';
+  const done = rows.filter(({ x }) => x.status === 'done').length;
+  const names = rows.map(({ x, r }) => `${r.title} ${STATUS_WORD[x.status] || ''}${x.value != null ? ` ${fmtValue(r, x.value)}` : ''}`).join(', ');
+  return `<span class="rsum${done === rows.length ? ' all' : ''}" data-rmarks role="button" tabindex="-1" title="${esc(names)}" aria-label="루틴 ${rows.length}개 중 ${done}개 완료">${icon('check')}${done}/${rows.length}</span>`;
 }
 
 /** 이름까지 보이는 루틴 표시 (일 보기·목록 보기·모바일 날짜 목록) */
@@ -877,8 +873,8 @@ export async function showRoutineDay(app, date, anchor) {
   }
   const draw = () =>
     list.length
-      ? list.map(({ r, slot }) => routineRowHTML(r, slot, { period: true })).join('')
-      : '<p class="hint" style="margin:6px 4px">이날 기록할 루틴이 없습니다.</p>';
+      ? list.map(({ r, slot }) => routineRowHTML(r, slot, { period: true, left: false })).join('')
+      : '<p class="hint r-none">루틴 없음</p>';
   const pop = popover(
     anchor,
     `<div class="r-pop"><div class="r-pop-head"><b>${esc(fmtDateLong(date))}</b><span class="hint">루틴</span></div>

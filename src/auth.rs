@@ -105,7 +105,7 @@ fn validate_username(name: &str) -> AppResult<String> {
             .chars()
             .all(|c| c.is_alphanumeric() || "_.-".contains(c))
     {
-        return Err(bad("아이디는 2~32자의 문자·숫자·_.- 만 사용할 수 있습니다"));
+        return Err(bad("아이디는 2~32자의 문자, 숫자, 기호(_ . -)만 사용할 수 있습니다"));
     }
     Ok(name.to_string())
 }

@@ -1,17 +1,18 @@
 // 주·3일·일 보기: 시간 격자 + 종일 영역, 드래그로 만들기/이동/길이 조절
 
 import { addDays, addMinutes, diffDays, fmtDateLong, fmtHourLabel, fmtTime, iso, parseDT, parseISO, sameDay, startOfWeek, today, WD } from '../dates.js';
-import { dueAt, dueKey, leftOf } from '../deadline.js';
-import { routineChipsHTML, routineMarksHTML } from '../routines.js';
+import { dueAt, dueKey, isLate, leftOf } from '../deadline.js';
+import { bindRoutineRows, keepFocus, routineMarksHTML, routineRowHTML, routineSlots, tally } from '../routines.js';
+import { todoRow } from '../todos.js';
 import {
-  dateClass, dayInfo, ensureDays, eventColor, holidayKind, holidayName, isCalendarVisible, loadEvents, lunarText, routineRecordsFor, state, todoColor,
-  visibleHolidays,
+  dateClass, dayInfo, ensureDays, eventColor, holidayKind, holidayName, isCalendarVisible, loadEvents, loadRoutinesOn, lunarLong, lunarText,
+  routineRecordsFor, state, todoColor, visibleHolidays,
 } from '../store.js';
 import { compact, esc, icon } from '../ui.js';
 import { visibleEvents } from './common.js';
 
 const SNAP = 15;
-let lastScroll = null;
+let userScroll = null; // 직접 굴려 옮긴 자리. 다른 주로 넘겨도 지킨다
 
 export function dayCount(view) {
   if (view === 'day') return 1;
@@ -34,10 +35,10 @@ export function step(view, dir) {
 
 export function title(view) {
   const [a, b] = range(view);
-  if (view === 'day') return `${a.getFullYear()}년 ${a.getMonth() + 1}월 ${a.getDate()}일`;
+  if (view === 'day') return fmtDateLong(a, true);
   if (a.getMonth() === b.getMonth()) return `${a.getFullYear()}년 ${a.getMonth() + 1}월`;
-  if (a.getFullYear() === b.getFullYear()) return `${a.getFullYear()}년 ${a.getMonth() + 1}–${b.getMonth() + 1}월`;
-  return `${a.getFullYear()}.${a.getMonth() + 1} – ${b.getFullYear()}.${b.getMonth() + 1}`;
+  if (a.getFullYear() === b.getFullYear()) return `${a.getFullYear()}년 ${a.getMonth() + 1}월 – ${b.getMonth() + 1}월`;
+  return `${a.getFullYear()}년 ${a.getMonth() + 1}월 – ${b.getFullYear()}년 ${b.getMonth() + 1}월`;
 }
 
 const minutesOf = (d) => d.getHours() * 60 + d.getMinutes();
@@ -47,30 +48,45 @@ function isAllDayRow(o) {
   return parseDT(o.end) - parseDT(o.start) >= 24 * 3600 * 1000;
 }
 
-function headHTML(days, recs) {
+/** 날짜 둘째 줄: 공휴일 이름, 음력(설정대로), 절기, 기념일 */
+function dayNotes(info) {
   const s = state.settings;
-  const single = days.length === 1;
+  return [
+    ...visibleHolidays(info).map((h) => `<span class="label ${h.country}" title="${esc(h.local_name)}">${esc(holidayName(h))}</span>`),
+    ...[lunarText(info), ...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])]
+      .filter(Boolean)
+      .map((x) => `<span class="note">${esc(x)}</span>`),
+  ];
+}
+
+function headHTML(days, recs) {
   return days
     .map((d) => {
       const k = iso(d);
       const info = dayInfo(k);
       const hk = holidayKind(info);
-      const lun = lunarText(info, s.lunar === 'off' ? 'off' : 'all');
-      const labels = visibleHolidays(info).map(
-        (h) => `<span class="label ${h.country}" title="${esc(h.local_name)}">${esc(holidayName(h))}</span>`,
-      );
-      if (s.solar_terms) labels.push(...info.terms.map((t) => `<span class="label term">${esc(t)}</span>`));
-      if (s.observances) labels.push(...info.obs.map((o) => `<span class="label obs">${esc(o)}</span>`));
       return `<div class="col${sameDay(d, today()) ? ' today' : ''}${hk ? ' hol' : ''}" ${hk ? `style="--hc:var(--${hk})"` : ''} data-date="${k}">
-        <div class="dow ${dateClass(d, info)}">${WD[d.getDay()]}</div>
-        <div class="daynum"><span class="num ${dateClass(d, info)}" role="button" tabindex="-1" aria-label="${esc(fmtDateLong(d))}">${d.getDate()}</span>${
-          lun ? `<span class="lunar">${esc(lun)}</span>` : ''
-        }</div>
-        ${labels.length ? `<div class="labels">${labels.join('')}</div>` : ''}${
-          recs.get(k)?.length ? `<div class="rmark-line">${single ? routineChipsHTML(recs.get(k)) : routineMarksHTML(recs.get(k), { max: 7 })}</div>` : ''
-        }</div>`;
+        <div class="wh-top"><span class="dow ${dateClass(d, info)}">${WD[d.getDay()]}</span><span class="num ${dateClass(d, info)}" role="button" tabindex="-1" aria-label="${esc(fmtDateLong(d))}">${d.getDate()}</span>${routineMarksHTML(recs.get(k), k)}</div>
+        <div class="wh-sub">${dayNotes(info).join('')}</div></div>`;
     })
     .join('');
+}
+
+/** 일 보기 오른쪽: 그날의 공휴일과 음력, 할 일, 루틴 (좁은 화면에는 없다) */
+function daySideHTML(day, todos, slots) {
+  const k = iso(day);
+  const info = dayInfo(k);
+  const s = state.settings;
+  const isToday = sameDay(day, today());
+  const list = todos
+    .filter((t) => t.due_date === k || (isToday && isLate(t)))
+    .sort((a, b) => a.due_date.localeCompare(b.due_date) || (a.due_time || '99').localeCompare(b.due_time || '99'));
+  const notes = [lunarLong(info), ...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])].filter(Boolean);
+  const hols = visibleHolidays(info);
+  const { done, all } = tally(slots.map(({ slot }) => slot));
+  return `<div class="ds-info">${hols.map((h) => `<b class="c-${h.country}">${esc(holidayName(h))}</b>`).join('')}${notes.map((x) => `<span>${esc(x)}</span>`).join('')}</div>
+    ${list.length ? `<section class="tp-group"><h3 class="ish"><span>할 일</span><small>${list.length}</small></h3>${list.map(todoRow).join('')}</section>` : ''}
+    ${slots.length ? `<section class="tp-group"><h3 class="ish"><span>루틴</span><small>${done}/${all}</small></h3>${slots.map(({ r, slot }) => routineRowHTML(r, slot, { left: false })).join('')}</section>` : ''}`;
 }
 
 function allDayHTML(days, events, todos) {
@@ -175,9 +191,10 @@ function layoutColumn(day, events, hourH) {
       const h = Math.max(sg.bottom - sg.top, 18);
       const short = h < 38;
       const w = 100 / sg.ncol;
-      const time = `${fmtTime(parseDT(o.start))} – ${fmtTime(parseDT(o.end))}`;
+      const from = fmtTime(parseDT(o.start));
+      const time = `${from} – ${fmtTime(parseDT(o.end))}`;
       return `<div class="ev${short ? ' short' : ''}" style="top:${sg.top}px;height:${h - 1}px;left:calc(${sg.col * w}% + 2px);width:calc(${w}% - 5px);--c:${eventColor(o)}" data-key="${esc(o.key)}" title="${esc(`${o.title} ${time}`)}">
-        <span class="t">${esc(o.title)}</span><span class="s">${esc(time)}</span>${!short && o.location && h > 56 ? `<span class="s">${esc(o.location)}</span>` : ''}${
+        <span class="t">${esc(o.title)}</span><span class="s">${esc(from)}<span class="e"> – ${esc(fmtTime(parseDT(o.end)))}</span></span>${!short && o.location && h > 56 ? `<span class="s">${esc(o.location)}</span>` : ''}${
           sg.endsHere && !compact() ? '<span class="resize" aria-hidden="true"></span>' : ''
         }</div>`;
     })
@@ -217,7 +234,7 @@ function deadlineMarks(day, todos, hourH) {
         const below = row.top > y - TAG;
         return `<div class="dl${below ? ' below' : ''}${level ? ` due-${level}` : ''}" data-due="${due}" style="top:${y}px;--c:${c}">
         <div class="dl-tag" data-todo="${t.id}" role="button" tabindex="0" style="top:${row.top - y}px;left:calc(${i * w}% + 2px);max-width:calc(${w}% - 5px)"
-          title="${esc(`${t.title} · ${fmtTime(t.due_time)}까지`)}" aria-label="${esc(`마감 ${fmtTime(t.due_time)}까지, ${t.title}`)}">
+          title="${esc(`${t.title}, ${fmtTime(t.due_time)}까지`)}" aria-label="${esc(`마감 ${fmtTime(t.due_time)}까지, ${t.title}`)}">
           <span class="box" data-tick="${t.id}" role="checkbox" aria-checked="false" aria-label="완료"></span>
           <span class="when">${esc(fmtTime(t.due_time, true))}</span><span class="t">${esc(t.title)}</span>
           <span class="left" data-due="${due}" data-left>${esc(text)}</span></div></div>`;
@@ -231,7 +248,14 @@ export async function render(el, app, token, view) {
   const n = dayCount(view);
   const [from, to] = range(view);
   const days = Array.from({ length: n }, (_, i) => addDays(from, i));
-  const [events, , recs] = await Promise.all([loadEvents(from, to), ensureDays(from, to), routineRecordsFor(from, to)]);
+  const single = n === 1;
+  const withSide = single && !compact();
+  const [events, , recs, dayRoutines] = await Promise.all([
+    loadEvents(from, to),
+    ensureDays(from, to),
+    routineRecordsFor(from, to),
+    withSide ? loadRoutinesOn(from).catch(() => []) : [],
+  ]);
   if (app.stale(token)) return null;
   const evs = visibleEvents(events);
   app.registerEvents(evs);
@@ -243,20 +267,37 @@ export async function render(el, app, token, view) {
   const hours = Array.from({ length: 23 }, (_, i) => `<span style="top:${(i + 1) * hourH}px">${esc(fmtHourLabel(i + 1))}</span>`).join('');
   const cols = days
     .map(
-      (d) => `<div class="wv-col${sameDay(d, today()) ? ' today' : ''}${d.getDay() === 0 || d.getDay() === 6 ? ' weekend' : ''}" data-date="${iso(d)}">${layoutColumn(d, evs, hourH)}${deadlineMarks(d, timed, hourH)}</div>`,
+      (d) => `<div class="wv-col${sameDay(d, today()) ? ' today' : ''}" data-date="${iso(d)}">${layoutColumn(d, evs, hourH)}${deadlineMarks(d, timed, hourH)}</div>`,
     )
     .join('');
-  const prevScroll = el.querySelector('.wv-scroll')?.scrollTop;
-  el.innerHTML = `<div class="wv" style="--n:${n}">
-    <div class="wv-head wv-cols"><div></div>${headHTML(days, recs)}</div>
+  // 하루만 볼 때는 날짜가 큰 제목에 있으므로 날짜 머리가 없다. 좁은 화면에서는 그 자리에 공휴일과 음력, 루틴만
+  const k0 = iso(from);
+  let head = '';
+  if (!single) head = `<div class="wv-head wv-cols"><div></div>${headHTML(days, recs)}</div>`;
+  else if (!withSide) head = `<div class="wv-one" data-date="${k0}">${dayNotes(dayInfo(k0)).join('')}${routineMarksHTML(recs.get(k0), k0)}</div>`;
+  const grid = `<div class="wv${single ? ' single' : ''}" style="--n:${n}">${head}
     <div class="wv-allday wv-cols"><div class="gutter">종일</div><div class="cells"><div class="bg">${days.map(() => '<div></div>').join('')}</div>${allDayHTML(days, evs, dayTodos)}</div></div>
-    <div class="wv-scroll"><div class="wv-grid wv-cols"><div class="wv-hours">${hours}</div>${cols}</div></div>
-  </div>`;
+    <div class="wv-scroll"><div class="wv-grid wv-cols"><div class="wv-hours">${hours}</div>${cols}</div></div></div>`;
+  const slots = withSide && from <= today() ? routineSlots(dayRoutines, from) : []; // 아직 오지 않은 날의 루틴은 보이지 않는다
+  keepFocus(el, () => {
+    el.innerHTML = withSide ? `<div class="wv-day">${grid}<aside class="wv-side" aria-label="할 일과 루틴">${daySideHTML(from, todos, slots)}</aside></div>` : grid;
+  });
+  if (withSide) bindRoutineRows(el.querySelector('.wv-side'), () => app.routinesChanged());
   const wv = el.querySelector('.wv');
   const scroll = el.querySelector('.wv-scroll');
   wv.style.setProperty('--sbw', `${scroll.offsetWidth - scroll.clientWidth}px`);
-  scroll.scrollTop = prevScroll ?? lastScroll ?? s.day_start_hour * hourH - 8;
-  scroll.addEventListener('scroll', () => (lastScroll = scroll.scrollTop), { passive: true });
+  // 하루 시작 시각부터 보이되, 그보다 이른 일정이 있으면 그 일정부터
+  const starts = evs.filter((o) => !isAllDayRow(o)).map((o) => parseDT(o.start)).filter((d) => days.some((x) => sameDay(x, d)));
+  const first = Math.min(s.day_start_hour, ...starts.map((d) => d.getHours()));
+  scroll.scrollTop = userScroll ?? first * hourH - 10;
+  const placed = scroll.scrollTop;
+  scroll.addEventListener(
+    'scroll',
+    () => {
+      if (userScroll != null || Math.abs(scroll.scrollTop - placed) > 1) userScroll = scroll.scrollTop;
+    },
+    { passive: true },
+  );
 
   // 현재 시각 선
   const drawNow = () => {
@@ -302,6 +343,8 @@ export async function render(el, app, token, view) {
       if (tick) return app.toggleTodo(Number(tick.dataset.tick));
       const todo = t.closest('[data-todo]');
       if (todo) return app.editTodo(Number(todo.dataset.todo));
+      const routine = t.closest('[data-r-open]');
+      if (routine) return app.openRoutineHistory(Number(routine.closest('[data-rid]').dataset.rid));
       const ev = t.closest('[data-key]');
       if (ev) return app.showEvent(ev.dataset.key, ev);
       const more = t.closest('[data-more]');
@@ -329,10 +372,10 @@ export async function render(el, app, token, view) {
   el.addEventListener(
     'keydown',
     (e) => {
-      const tag = e.target.closest?.('.dl-tag');
-      if (tag && (e.key === 'Enter' || e.key === ' ')) {
+      // 마감 이름표와 오른쪽 할 일 줄
+      if (e.target.matches?.('.dl-tag, .todo-row') && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
-        app.editTodo(Number(tag.dataset.todo));
+        app.editTodo(Number(e.target.dataset.todo));
       }
     },
     sig,

@@ -2,7 +2,7 @@
 
 import { addDays, iso, monthWeeks, parseISO, sameDay, today, WD, weekdayNames } from '../dates.js';
 import { dateClass, dayInfo, ensureDays, holidayKind, holidayName, isCalendarVisible, loadEvents, state } from '../store.js';
-import { esc } from '../ui.js';
+import { emptyState, esc } from '../ui.js';
 import { visibleEvents } from './common.js';
 
 export function title() {
@@ -137,7 +137,7 @@ export async function render(el, app, token) {
       ...jp.map((h, i) => nameRow(h, i === 0 ? jpRuns.get(k) : 0)),
     ].join('');
     rows.push(`<div class="y-row" data-date="${k}" role="button" tabindex="0">
-      <div class="y-date ${dateClass(d, info)}">${d.getMonth() + 1}.${d.getDate()}<small>${WD[d.getDay()]}요일</small></div>
+      <div class="y-date ${dateClass(d, info)}">${d.getDate()}일<small>${WD[d.getDay()]}요일</small></div>
       <div class="y-names">${names}</div></div>`);
   }
   const stat = (key, label, v, sub) =>
@@ -152,9 +152,7 @@ export async function render(el, app, token) {
     <div class="year-months">${months.join('')}</div>
     <aside class="year-side">
       <h2>${y}년 공휴일</h2>
-      <div class="y-stats">${statsHTML || '<p class="hint">설정에서 공휴일 표시를 켜세요.</p>'}</div>
-      ${rows.join('') || '<p class="hint">표시할 공휴일이 없습니다.</p>'}
-      <p class="hint" style="margin-top:22px">연휴 길이는 주말과 그 나라 공휴일이 이어지는 날 수입니다. 선거일·임시공휴일 포함.</p>
+      ${statsHTML ? `<div class="y-stats">${statsHTML}</div>${rows.join('')}` : emptyState('표시할 공휴일 없음', 'data-hol-settings', '공휴일 설정')}
     </aside></div>`;
 
   const ac = new AbortController();
@@ -165,6 +163,7 @@ export async function render(el, app, token) {
       if (day) return app.showDay(parseISO(day.dataset.date), day);
       const h = e.target.closest('h3[data-month]');
       if (h) return app.go(new Date(y, Number(h.dataset.month), 1), 'month');
+      if (e.target.closest('[data-hol-settings]')) return app.openSettings('holidays');
       const row = e.target.closest('.y-row');
       if (row) return app.showDay(parseISO(row.dataset.date), row);
     },

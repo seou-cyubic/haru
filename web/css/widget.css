@@ -113,12 +113,13 @@ html[data-resize="nwse"] {
   border-radius: 13px;
   background: var(--fill-3);
   color: var(--label);
-  font-weight: 600;
-  font-size: 12px;
+  font-weight: 500;
+  font-size: 13px;
 }
 .w-cap.prom {
   background: var(--accent-fill);
   color: #fff;
+  font-weight: 600;
 }
 
 .w-foot {
@@ -147,6 +148,18 @@ html[data-resize="nwse"] {
 .w-offline {
   margin: auto;
 }
+/* 루틴이 하나도 없을 때 */
+.w-none {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 48px 0;
+}
+.w-none p {
+  margin: 0;
+  font-weight: 600;
+}
 
 /* ───────── 일정 위젯 ───────── */
 
@@ -169,25 +182,24 @@ html[data-resize="nwse"] {
   /* 제목 단추의 누르는 자리가 왼쪽으로 6px 나가도 잘리지 않게 */
   margin: 0 0 0 -6px;
   padding-left: 6px;
-  font-size: 19px;
-  line-height: 24px;
+  font-size: 17px;
+  line-height: 22px;
   font-weight: 700;
-  letter-spacing: -0.2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
 }
 .wa-t .wd {
-  color: var(--today-ink);
+  color: var(--label-2);
+  font-weight: 400;
 }
 .wa-home {
   font: inherit;
-  letter-spacing: inherit;
   color: inherit;
   padding: 0 6px;
   margin-left: -6px;
-  border-radius: 8px;
+  border-radius: var(--r-btn);
 }
 .wa-home:hover {
   background: var(--fill-4);
@@ -208,7 +220,7 @@ html[data-resize="nwse"] {
 .wa-mnav button {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: var(--r-inner);
   display: grid;
   place-items: center;
   color: var(--label-2);
@@ -238,7 +250,7 @@ html[data-resize="nwse"] {
 .wa-grid .dow {
   font-size: 11px;
   line-height: 20px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--label-2);
 }
 .wa-grid .dow.c-sun {
@@ -294,7 +306,7 @@ html[data-resize="nwse"] {
 }
 .wa-cell.sel .n {
   box-shadow: inset 0 0 0 1.5px var(--label);
-  font-weight: 650;
+  font-weight: 600;
 }
 /* 날짜 아래 표시: 일정은 채운 동그라미, 마감·할 일은 빈 동그라미, 기한이 지난 마감은 빈 세모. 색은 모두 같은 회색 */
 .wa-cell .mk {
@@ -337,16 +349,23 @@ html[data-resize="nwse"] {
   flex: none;
 }
 
-/* 아래: '오늘 일정'과 '마감' 두 묶음을 함께 스크롤 */
+/* 아래: '오늘 일정'과 '마감' 두 묶음을 함께 스크롤. 카드 끝까지 써서 아래 여백은 안쪽에 둔다 */
 .wa-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  margin-top: -4px;
+  margin: -4px 0 -12px;
+  padding-bottom: 14px;
 }
 .wa-body::-webkit-scrollbar {
   display: none;
+}
+/* 아래에 더 있으면 글자 중간에서 잘리지 않고 옅게 사라진다 (widget.js markMore) */
+.wa-body.more,
+.wr-list.more {
+  -webkit-mask: linear-gradient(#000 calc(100% - 34px), transparent calc(100% - 6px));
+  mask: linear-gradient(#000 calc(100% - 34px), transparent calc(100% - 6px));
 }
 .wa-sec {
   display: flex;
@@ -357,7 +376,7 @@ html[data-resize="nwse"] {
 }
 .wa-sh {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -366,10 +385,20 @@ html[data-resize="nwse"] {
 .wa-cnt {
   font-size: 12px;
   color: var(--label-2);
-  font-weight: 500;
 }
 .wa-sh .x {
-  font-weight: 500;
+  font-weight: 400;
+  color: var(--label-2);
+  margin-left: 8px;
+}
+/* 마감 안의 작은 묶음: '날짜 없음' */
+.wa-sub {
+  min-height: 26px;
+  margin-top: 4px;
+}
+.wa-sub .wa-sh {
+  font-size: 12px;
+  font-weight: 400;
   color: var(--label-2);
 }
 /* 묶음 머리 오른쪽의 작은 + */
@@ -417,7 +446,7 @@ html[data-resize="nwse"] {
   width: 100%;
   text-align: left;
   min-height: 34px;
-  border-radius: 8px;
+  border-radius: var(--r-btn);
 }
 button.wa-row:hover,
 .wa-todo:hover {
@@ -449,7 +478,7 @@ button.wa-row:hover,
   flex-direction: column;
 }
 .wa-row .t {
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -486,16 +515,16 @@ button.wa-row:hover,
 .wa-row .left {
   margin-left: auto;
   flex: none;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .wa-row .left.due-soon {
   color: var(--label);
-  font-weight: 650;
+  font-weight: 600;
 }
 .wa-row .left.due-late {
   color: var(--danger);
-  font-weight: 650;
+  font-weight: 600;
 }
 .wa-row .prio {
   color: var(--accent);
@@ -521,7 +550,7 @@ button.wa-row:hover,
   top: 8px;
   z-index: 10;
   padding: 10px;
-  border-radius: 16px;
+  border-radius: var(--r-dialog);
   background: var(--glass-2);
   box-shadow: var(--float-sh);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
@@ -533,7 +562,7 @@ button.wa-row:hover,
   gap: 6px;
   height: 34px;
   padding: 0 10px;
-  border-radius: 10px;
+  border-radius: var(--r-btn);
   background: var(--fill-3);
   color: var(--label-2);
 }
@@ -551,7 +580,6 @@ button.wa-row:hover,
 .wq-line {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
 }
@@ -563,9 +591,12 @@ button.wa-row:hover,
   font-size: 12px;
   color: var(--label-2);
 }
+.wq-token:empty {
+  display: none;
+}
 .wq-token b {
   color: var(--accent);
-  font-weight: 650;
+  font-weight: 600;
 }
 .wq-token span {
   white-space: nowrap;
@@ -579,7 +610,8 @@ button.wa-row:hover,
   flex: none;
 }
 .wq-more {
-  font-size: 12px;
+  margin-left: auto;
+  font-size: 13px;
   color: var(--accent);
   flex: none;
 }
@@ -618,22 +650,30 @@ button.wa-row:hover,
 .wr-list::-webkit-scrollbar {
   display: none;
 }
+/* 맨 아래 한 줄이 없으면 일정 위젯처럼 카드 끝까지 */
+.wr-list:has(+ .w-foot[hidden]) {
+  margin-bottom: -12px;
+  padding-bottom: 14px;
+}
 .wr-group {
   grid-column: 1 / -1;
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 11px;
-  font-weight: 650;
-  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--label);
   margin-bottom: -4px;
+  justify-content: space-between;
 }
 .wr-group:not(:first-child) {
   margin-top: 4px;
 }
+.wr-at {
+  font-weight: 400;
+  color: var(--label-2);
+}
 .wr-soon {
-  margin-left: auto;
-  font-weight: 700;
   color: var(--w-warn);
 }
 .w-foot.soon {
@@ -680,6 +720,10 @@ button.wa-row:hover,
   margin: 0;
   flex: none;
 }
+/* 누르는 자리는 줄과 줄 사이까지 */
+.wr-list .tick.r-tick::after {
+  inset: -6px;
+}
 .wr-list .r-val {
   flex: none;
   display: inline-flex;
@@ -688,12 +732,12 @@ button.wa-row:hover,
   height: 24px;
   line-height: 24px;
   padding: 0 0 0 6px;
-  border-radius: 6px;
+  border-radius: var(--r-inner);
   color: var(--label);
   font-variant-numeric: tabular-nums;
 }
 .wr-list .r-val b {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 .wr-list .r-val span {
@@ -745,7 +789,7 @@ button.wa-row:hover,
   width: min(236px, calc(100% - 20px));
   box-sizing: border-box;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: var(--r-dialog);
   background: var(--w-pop);
   box-shadow: 0 0 0 0.5px var(--w-edge), 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.1);
 }
@@ -777,22 +821,27 @@ button.wa-row:hover,
   margin-top: 10px;
 }
 .wval-sb {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   flex: none;
+  width: 48px;
+  height: 32px;
+  border-radius: 16px;
   background: var(--fill-3);
   color: var(--label);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .wval-sb:hover {
   background: var(--fill-2);
 }
 .wval-sb svg.i {
-  width: 16px;
-  height: 16px;
-  stroke-width: 2.4;
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.8;
 }
 .wval-num {
   display: flex;
@@ -801,7 +850,7 @@ button.wa-row:hover,
   gap: 4px;
   min-width: 0;
   padding: 0 4px;
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
 }
 .wval-num input {
   field-sizing: content;
@@ -813,16 +862,15 @@ button.wa-row:hover,
   background: transparent;
   color: var(--label);
   font: inherit;
-  font-size: 28px;
+  font-size: 26px;
   line-height: 36px;
   font-weight: 600;
-  letter-spacing: -0.5px;
   text-align: right;
   font-variant-numeric: tabular-nums;
   outline: none;
 }
 .wval-num input::placeholder {
-  color: var(--label-3);
+  color: var(--label-2);
 }
 .wval-num span {
   font-size: 15px;
@@ -835,6 +883,9 @@ button.wa-row:hover,
   color: var(--label-2);
   text-align: center;
 }
+.wval-hint:empty {
+  display: none;
+}
 .wval-b {
   display: flex;
   gap: 8px;
@@ -844,9 +895,7 @@ button.wa-row:hover,
   flex: 1;
   height: 32px;
   border-radius: 16px;
-  font-size: 13px;
 }
-
 
 /* 낮은 일정 위젯: 달력 칸을 줄이고, 아주 낮으면 달력을 숨긴다 (목록이 보일 자리를 남긴다) */
 @media (max-height: 459px) {
@@ -873,11 +922,7 @@ button.wa-row:hover,
     --circ: 18px;
     --num: 12px;
   }
-  .wa-t {
-    font-size: 17px;
-    line-height: 22px;
   }
-}
 @media (max-height: 299px) {
   .wa-month {
     display: none;
@@ -892,7 +937,7 @@ button.wa-row:hover,
   min-width: 196px;
   max-width: calc(100vw - 8px);
   padding: 5px;
-  border-radius: 12px;
+  border-radius: var(--r-group);
   background: var(--glass-2);
   box-shadow: var(--float-sh);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
@@ -905,7 +950,7 @@ button.wa-row:hover,
   width: 100%;
   height: 24px;
   padding: 0 10px 0 6px;
-  border-radius: 6px;
+  border-radius: var(--r-inner);
   text-align: left;
   white-space: nowrap;
   color: var(--label);
@@ -940,7 +985,7 @@ button.wa-row:hover,
   top: 10px;
   z-index: 50;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: var(--r-dialog);
   background: var(--glass-2);
   box-shadow: var(--float-sh);
   -webkit-backdrop-filter: blur(30px) saturate(1.8);
@@ -960,25 +1005,25 @@ button.wa-row:hover,
 .w-seg {
   display: inline-flex;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--r-btn);
   background: var(--fill-3);
 }
 .w-seg button {
   height: 26px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--r-inner);
   font-size: 12px;
   font-weight: 500;
 }
 .w-seg button[aria-pressed="true"] {
-  background: var(--elev);
+  background: var(--seg-on);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
-  font-weight: 650;
+  font-weight: 600;
 }
 .w-elink {
   margin-top: 12px;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 13px;
 }
 .w-efoot {
   display: flex;

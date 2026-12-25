@@ -1,4 +1,4 @@
-// 사이드바 (macOS 캘린더): 내 캘린더 · 공휴일 (체크 + 오른쪽 클릭 색 메뉴), 아래쪽 미니 달력, 계정 메뉴
+// 사이드바 (macOS 캘린더): 내 캘린더 · 공휴일 (체크 + 오른쪽 클릭 색 메뉴), 아래쪽 미니 달력, 설정(여러 사람이 쓰면 계정 메뉴)
 
 import { post, put } from './api.js';
 import { addDays, iso, monthWeeks, parseISO, sameDay, today, weekdayNames } from './dates.js';
@@ -7,10 +7,10 @@ import { colorPicker, compact, contextMenu, dialog, esc, icon, menu, on, PRESET_
 
 let mini = null;
 
+// 켜고 끌 수 있는 공휴일. '두 나라 모두 쉬는 날'은 색만 있으므로 설정의 공휴일 화면에 있다
 const HOLIDAYS = [
   { key: 'kr', label: '한국 공휴일', color: 'kr_color', show: 'show_kr' },
   { key: 'jp', label: '일본 공휴일', color: 'jp_color', show: 'show_jp' },
-  { key: 'both', label: '두 나라 모두 쉬는 날', color: 'both_color', show: null },
 ];
 
 function miniHTML(range) {
@@ -24,7 +24,7 @@ function miniHTML(range) {
       const info = dayInfo(iso(d));
       const cls = ['mini-day'];
       if (d.getMonth() !== mini.getMonth()) cls.push('out');
-      if (a && d >= a && d <= b && state.view !== 'year' && state.view !== 'month') cls.push('in-range');
+      if (a && d >= a && d <= b && state.view === 'week') cls.push('in-range', ...(sameDay(d, a) ? ['from'] : []), ...(sameDay(d, b) ? ['to'] : []));
       if (sameDay(d, t0)) cls.push('today');
       else if (state.selected && sameDay(d, state.selected) && state.view !== 'year') cls.push('sel');
       const c = dateClass(d, info);
@@ -46,19 +46,20 @@ function listHTML() {
         ${check(c.visible, c.color)}<span class="grow">${esc(c.name)}</span></button>`,
     )
     .join('');
-  const hols = HOLIDAYS.map((h) =>
-    h.show
-      ? `<button type="button" class="side-row" role="checkbox" aria-checked="${!!s[h.show]}" data-hol="${h.key}">
-          ${check(s[h.show], s[h.color])}<span class="grow">${h.label}</span></button>`
-      : `<button type="button" class="side-row legend" data-hol="${h.key}" aria-label="${h.label} 색 바꾸기">
-          <span class="side-check legend" style="--c:${esc(s[h.color])}"></span><span class="grow">${h.label}</span></button>`,
+  const hols = HOLIDAYS.map(
+    (h) => `<button type="button" class="side-row" role="checkbox" aria-checked="${!!s[h.show]}" data-hol="${h.key}">
+        ${check(s[h.show], s[h.color])}<span class="grow">${h.label}</span></button>`,
   ).join('');
   return `<h2 class="side-head">내 캘린더</h2>${cals}<h2 class="side-head">공휴일</h2>${hols}`;
 }
 
-function accountName() {
+/** 맨 아래: 혼자 쓰면 설정 단추, 여러 사람이 쓰면 계정 메뉴 */
+function accountHTML() {
   const me = state.me || {};
-  return me.mode === 'single' ? '개인용' : me.user?.username || '';
+  if (me.mode === 'single') return `<button type="button" class="acct" data-open-settings>${icon('gear')}<span class="grow">설정</span></button>`;
+  const name = esc(me.user?.username || '');
+  return `<button type="button" class="acct" data-account aria-haspopup="menu" aria-label="${name} 계정 메뉴">
+      <span class="avatar">${icon('person')}</span><span class="grow">${name}</span>${icon('chevUD', 'acct-chev')}</button>`;
 }
 
 export function renderSidebar(el, app, range) {
@@ -66,8 +67,7 @@ export function renderSidebar(el, app, range) {
   el.innerHTML = `
     <div class="side-scroll" data-side-list>${listHTML()}</div>
     <section class="mini" data-mini-root>${miniHTML(range)}</section>
-    <button type="button" class="acct" data-account aria-haspopup="menu" aria-label="${esc(accountName())} 계정 메뉴: 설정, 키보드 단축키">
-      <span class="avatar">${icon('person')}</span><span class="grow">${esc(accountName())}</span>${icon('chevUD', 'acct-chev')}</button>`;
+    ${accountHTML()}`;
   ensureDays(addDays(mini, -7), addDays(mini, 45))
     .then(() => {
       const m = el.querySelector('[data-mini-root]');
@@ -96,7 +96,7 @@ async function toggleCalendar(app, id) {
 
 function toggleHoliday(app, key) {
   const h = HOLIDAYS.find((x) => x.key === key);
-  if (!h?.show) return;
+  if (!h) return;
   saveSettings({ [h.show]: !state.settings[h.show] });
   app.settingsChanged();
 }
@@ -125,7 +125,7 @@ function colorItems(current, pick, anchor, title) {
   const cur = String(current || '').toUpperCase();
   const known = PRESETS.includes(cur);
   return [
-    ...PRESETS.map((c, i) => ({ label: PRESET_NAMES[i], color: c, checked: c === cur, radio: true, act: () => pick(c) })),
+    { colors: PRESETS.map((c, i) => ({ label: PRESET_NAMES[i], color: c, checked: c === cur, act: () => pick(c) })) },
     { label: '사용자 지정 색…', checked: !known && !!cur, radio: true, act: () => colorPicker(anchor, cur, (c) => c && pick(c), { title }) },
   ];
 }
@@ -147,30 +147,26 @@ export function holidayMenu(app, key, anchor) {
   if (!h) return null;
   const s = state.settings;
   return [
-    h.show ? { label: s[h.show] ? '숨기기' : '보이기', act: () => toggleHoliday(app, key) } : null,
-    h.show ? '-' : null,
+    { label: s[h.show] ? '숨기기' : '보이기', act: () => toggleHoliday(app, key) },
+    '-',
     ...colorItems(s[h.color], (color) => setHolidayColor(app, key, color), anchor, `${h.label} 색`),
     '-',
     { label: '공휴일 설정…', act: () => app.openSettings('holidays') },
   ];
 }
 
-/** 계정 메뉴: 설정… · 키보드 단축키 · 로그아웃 */
-export function accountMenu(app, anchor) {
-  const multi = state.me?.mode !== 'single';
+/** 계정 메뉴 (여러 사람이 쓸 때): 설정… · 로그아웃 */
+function accountMenu(app, anchor) {
   menu(anchor, [
     { label: '설정…', kbd: 'Ctrl+,', act: () => app.openSettings() },
-    { label: '키보드 단축키', act: () => app.openShortcuts() },
-    multi ? '-' : null,
-    multi
-      ? {
-          label: '로그아웃',
-          act: async () => {
-            await post('/api/auth/logout').catch(() => {});
-            location.reload();
-          },
-        }
-      : null,
+    '-',
+    {
+      label: '로그아웃',
+      act: async () => {
+        await post('/api/auth/logout').catch(() => {});
+        location.reload();
+      },
+    },
   ], { label: '계정' });
 }
 
@@ -190,14 +186,11 @@ export function bindSidebar(el, app) {
     app.go(d, state.view === 'year' ? 'month' : state.view);
   });
   on(el, 'click', '[data-cal]', (_, b) => toggleCalendar(app, Number(b.dataset.cal)));
-  on(el, 'click', '[data-hol]', (_, b) => {
-    const key = b.dataset.hol;
-    if (key === 'both') menu(b, holidayMenu(app, key, b), { label: '두 나라 모두 쉬는 날' });
-    else toggleHoliday(app, key);
-  });
+  on(el, 'click', '[data-hol]', (_, b) => toggleHoliday(app, b.dataset.hol));
   contextMenu(el, '[data-cal]', (b) => calendarMenu(app, Number(b.dataset.cal), b));
   contextMenu(el, '[data-hol]', (b) => holidayMenu(app, b.dataset.hol, b));
   on(el, 'click', '[data-account]', (_, b) => accountMenu(app, b));
+  on(el, 'click', '[data-open-settings]', () => app.openSettings());
 }
 
 // ───────── 좁은 화면: '⋯' → '캘린더 표시…' 시트 ─────────
@@ -213,13 +206,10 @@ export function openCalendarsSheet(app) {
       )
       .join('')}</div></section>
     <section class="group"><h3 class="group-head">공휴일</h3><div class="group-list">${HOLIDAYS.map(
-      (h) => `<div class="group-row cal-row">${
-        h.show
-          ? `<button type="button" class="row-main" role="checkbox" aria-checked="${!!s()[h.show]}" data-hol="${h.key}">${check(s()[h.show], s()[h.color])}<span class="row-text">${h.label}</span></button>`
-          : `<span class="row-main">${'<span class="side-check legend" style="--c:' + esc(s()[h.color]) + '"></span>'}<span class="row-text">${h.label}</span></span>`
-      }<button type="button" class="well" style="--c:${esc(s()[h.color])}" data-hol-color="${h.key}" aria-label="${h.label} 색 바꾸기"></button></div>`,
-    ).join('')}</div>
-    <p class="group-foot">색을 누르면 바꿀 수 있습니다.</p></section>`;
+      (h) => `<div class="group-row cal-row"><button type="button" class="row-main" role="checkbox" aria-checked="${!!s()[h.show]}" data-hol="${h.key}">
+            ${check(s()[h.show], s()[h.color])}<span class="row-text">${h.label}</span></button>
+          <button type="button" class="well" style="--c:${esc(s()[h.color])}" data-hol-color="${h.key}" aria-label="${h.label} 색 바꾸기"></button></div>`,
+    ).join('')}</div></section>`;
   const dl = dialog({ title: '캘린더 표시', className: 'cal-sheet', body: `<div data-rows>${rows()}</div>` });
   const box = dl.el.querySelector('[data-rows]');
   const repaint = () => (box.innerHTML = rows());

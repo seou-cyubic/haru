@@ -1,5 +1,7 @@
 // 화면 공용 도구: 아이콘, 팝오버, 대화상자, 알림(토스트), 색 선택
 
+import { fmtTime, parseISO, today, WD } from './dates.js';
+
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -60,6 +62,7 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/>',
   database: '<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
   circle: '<circle cx="12" cy="12" r="8.5"/>',
+  gear: '<circle cx="12" cy="12" r="3.1"/><path d="M19.4 13.6a7.6 7.6 0 000-3.2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 00-2.8-1.6L14 2.5h-4l-.3 2.4a7.6 7.6 0 00-2.8 1.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 000 3.2l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 002.8 1.6l.3 2.4h4l.3-2.4a7.6 7.6 0 002.8-1.6l2.3 1 2-3.4z"/>',
   more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
   download: '<path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/>',
   upload: '<path d="M12 16V5M7 9.5l5-5 5 5M5 20h14"/>',
@@ -174,7 +177,9 @@ export function popover(anchor, content, { onClose, className = '', label = '', 
     document.removeEventListener('pointerdown', onDown, true);
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('resize', onResize);
+    const inside = el.contains(document.activeElement);
     el.remove();
+    if (inside && anchor instanceof Element) anchor.focus({ preventScroll: true }); // 연 단추로 초점을 돌려준다
     if (currentPop === api) currentPop = null;
     if (!nested) child?.close();
     onClose?.();
@@ -200,13 +205,23 @@ export function popover(anchor, content, { onClose, className = '', label = '', 
 
 /**
  * Apple 메뉴. items: { label, act, checked?, color?, kbd?, danger?, disabled?, role? } 또는 '-'(구분선)
- * anchor: 요소(⋯ 단추) 또는 {x, y}(오른쪽 클릭 자리)
+ * - { colors: [{ label, color, checked, act }] }: 색 동그라미를 한 줄로
+ * - keep: 눌러도 메뉴가 닫히지 않고 체크만 바뀐다 (여러 개 고르기). act(고름)
+ * anchor: 요소(⋯ 단추) 또는 {x, y}(오른쪽 클릭 자리). max: keep 항목을 이만큼 고르면 나머지는 흐려진다
  */
-export function menu(anchor, items, { label = '' } = {}) {
+export function menu(anchor, items, { label = '', max = 0 } = {}) {
   const list = items.filter(Boolean);
   const html = list
     .map((it, i) => {
       if (it === '-') return '<div class="menu-sep" role="separator"></div>';
+      if (it.colors) {
+        return `<div class="menu-colors" role="group" aria-label="색">${it.colors
+          .map(
+            (c, j) => `<button type="button" class="menu-color" role="menuitemradio" aria-checked="${!!c.checked}" data-i="${i}" data-j="${j}"
+              style="--c:${esc(c.color)}" aria-label="${esc(c.label)}" title="${esc(c.label)}"></button>`,
+          )
+          .join('')}</div>`;
+      }
       const role = it.role || (it.checked == null ? 'menuitem' : it.radio ? 'menuitemradio' : 'menuitemcheckbox');
       const mark = it.checked ? icon('check') : '';
       const dot = it.color ? `<i class="menu-dot" style="--c:${esc(it.color)}"></i>` : '';
@@ -223,22 +238,49 @@ export function menu(anchor, items, { label = '' } = {}) {
     below: true,
     nested,
   });
-  const btns = () => [...pop.el.querySelectorAll('.menu-item:not([disabled])')];
+  const limit = () => {
+    const full = max > 0 && list.filter((it) => it.checked).length >= max;
+    pop.el.querySelectorAll('.menu-item').forEach((b) => {
+      const it = list[Number(b.dataset.i)];
+      if (it.keep) b.disabled = full && !it.checked;
+    });
+  };
+  limit();
   on(pop.el, 'click', '.menu-item', (_, b) => {
     const it = list[Number(b.dataset.i)];
+    if (it?.keep) {
+      it.checked = !it.checked;
+      b.setAttribute('aria-checked', String(it.checked));
+      b.querySelector('.menu-ck').innerHTML = it.checked ? icon('check') : '';
+      it.act?.(it.checked);
+      limit();
+      return;
+    }
     pop.close();
     it?.act?.();
   });
+  on(pop.el, 'click', '.menu-color', (_, b) => {
+    pop.close();
+    list[Number(b.dataset.i)].colors[Number(b.dataset.j)].act();
+  });
+  // 위·아래 화살표는 줄 사이를, 왼쪽·오른쪽은 색 줄 안에서 옮긴다 (색 줄은 고른 색부터)
+  const rows = () => [...pop.el.querySelectorAll('.menu-item:not([disabled]), .menu-colors')];
+  const enter = (row) => (row?.querySelector('[aria-checked=true].menu-color') || row?.querySelector('.menu-color') || row)?.focus({ preventScroll: true });
   pop.el.addEventListener('keydown', (e) => {
-    const all = btns();
-    const i = all.indexOf(document.activeElement);
+    const cur = document.activeElement;
+    const move = (all, i, d) => all[(i + d + all.length) % all.length];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const n = e.key === 'ArrowDown' ? (i + 1) % all.length : (i - 1 + all.length) % all.length;
-      all[n]?.focus();
+      const all = rows();
+      const i = all.findIndex((x) => x.contains(cur));
+      enter(move(all, i < 0 && e.key === 'ArrowUp' ? 0 : i, e.key === 'ArrowDown' ? 1 : -1));
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && cur?.matches('.menu-color')) {
+      e.preventDefault();
+      const all = [...cur.parentElement.children];
+      move(all, all.indexOf(cur), e.key === 'ArrowRight' ? 1 : -1).focus();
     }
   });
-  btns()[0]?.focus({ preventScroll: true });
+  enter(rows()[0]);
   return pop;
 }
 
@@ -293,7 +335,9 @@ export function dialog({ title, body = '', foot = '', className = '', onClose, d
     d.remove();
     onClose?.(d.returnValue);
   });
+  d.tabIndex = -1;
   d.showModal();
+  d.focus({ preventScroll: true });
   return { el: d, body: bodyEl, foot: d.querySelector('.dlg-foot'), close: (v = '') => d.close(v) };
 }
 
@@ -365,7 +409,7 @@ export function confirmDialog(message, { title = '확인', ok = '확인', danger
     const dl = dialog({
       title,
       className: 'small alert',
-      body: `<p style="margin:0;white-space:pre-wrap">${esc(message)}</p>`,
+      body: message ? `<p>${esc(message)}</p>` : '',
       foot: `<span class="spacer"></span><button class="btn" data-close>취소</button>
              <button class="btn ${danger ? 'btn-destructive' : 'btn-primary'}" data-ok>${esc(ok)}</button>`,
       onClose: () => resolve(result),
@@ -380,33 +424,20 @@ export function confirmDialog(message, { title = '확인', ok = '확인', danger
 }
 
 /** 선택지 중 하나 고르기 → 값 또는 null (Apple 확인 시트: 묶음 목록의 체크 표시 행) */
-export function choose(title, options, { ok = '확인', danger = false } = {}) {
+export function choose(title, options, { danger = false, message = '' } = {}) {
   return new Promise((resolve) => {
     let result = null;
-    let picked = 0;
-    const rows = () =>
-      options
-        .map(
-          (o, i) => `<button type="button" class="group-row" role="radio" aria-checked="${i === picked}" data-i="${i}">
-            <span class="row-text">${esc(o.label)}${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</span>
-            <span class="row-check">${i === picked ? icon('check') : ''}</span></button>`,
-        )
-        .join('');
     const dl = dialog({
       title,
-      className: 'small',
-      body: `<div class="group-list" role="radiogroup" aria-label="${esc(title)}">${rows()}</div>`,
-      foot: `<span class="spacer"></span><button class="btn" data-close>취소</button><button class="btn ${danger ? 'btn-destructive' : 'btn-primary'}" data-ok>${esc(ok)}</button>`,
+      className: 'small alert choices',
+      body: `${message ? `<p>${esc(message)}</p>` : ''}<div class="choice-list">${options
+        .map((o, i) => `<button type="button" class="btn${danger ? ' btn-danger' : ''}" data-i="${i}">${esc(o.label)}</button>`)
+        .join('')}</div>`,
+      foot: '<button type="button" class="btn" data-close>취소</button>',
       onClose: () => resolve(result),
     });
-    const list = dl.el.querySelector('[role=radiogroup]');
-    on(list, 'click', '[data-i]', (_, b) => {
-      picked = Number(b.dataset.i);
-      list.innerHTML = rows();
-      list.querySelector(`[data-i="${picked}"]`)?.focus();
-    });
-    dl.el.querySelector('[data-ok]').addEventListener('click', () => {
-      result = options[picked].value;
+    on(dl.el, 'click', '[data-i]', (_, b) => {
+      result = options[Number(b.dataset.i)].value;
       dl.close();
     });
   });
@@ -452,41 +483,23 @@ export const PRESETS = [
 ];
 export const PRESET_NAMES = ['빨강', '주황', '노랑', '초록', '민트', '청록', '하늘', '파랑', '남색', '보라', '분홍', '갈색'];
 
-export function colorPicker(anchor, current, onPick, { allowNone = false, title = '색 선택' } = {}) {
+export function colorPicker(anchor, current, onPick, { allowNone = false, noneLabel = '기본 색', noneColor = '', title = '색' } = {}) {
   const cur = (current || '').toUpperCase();
+  const known = PRESETS.includes(cur);
   const el = document.createElement('div');
   el.className = 'picker';
-  el.innerHTML = `<p class="picker-title">${esc(title)}</p>
-    <div class="picker-grid">
-      ${allowNone ? `<button class="color-dot none" data-c="" aria-label="기본 색" aria-pressed="${!cur}">${icon('x')}</button>` : ''}
-      ${PRESETS.map((c, i) => `<button class="color-dot" style="--c:${c}" data-c="${c}" aria-label="${PRESET_NAMES[i]}" title="${PRESET_NAMES[i]}" aria-pressed="${c === cur}">${c === cur ? icon('check') : ''}</button>`).join('')}
+  el.innerHTML = `<div class="picker-grid">
+      ${PRESETS.map((c, i) => `<button type="button" class="color-dot" style="--c:${c}" data-c="${c}" aria-label="${PRESET_NAMES[i]}" title="${PRESET_NAMES[i]}" aria-pressed="${c === cur}">${c === cur ? icon('check') : ''}</button>`).join('')}
     </div>
-    <div class="picker-custom">
-      <input type="color" value="${cur || '#0088FF'}" aria-label="사용자 지정 색" title="사용자 지정 색">
-      <span class="picker-hex-label">16진수</span>
-      <input class="input hex" value="${esc(cur)}" placeholder="#RRGGBB" maxlength="7" spellcheck="false" aria-label="16진수 색">
-      <button class="btn btn-sm" data-apply>적용</button>
-    </div>`;
+    ${allowNone ? `<button type="button" class="picker-row" data-c="" aria-pressed="${!cur}"><i class="cal-dot" style="--c:${esc(noneColor)}"></i><span>${esc(noneLabel)}</span>${cur ? '' : icon('check')}</button>` : ''}
+    <label class="picker-row"><input type="color" value="${cur || '#0088FF'}" aria-label="사용자 지정 색"><span>사용자 지정</span>${cur && !known ? icon('check') : ''}</label>`;
   const pop = popover(anchor, el, { label: title });
   const done = (c) => {
     onPick(c);
     pop.close();
   };
   on(el, 'click', '[data-c]', (_, b) => done(b.dataset.c || null));
-  const colorInput = el.querySelector('input[type=color]');
-  const hex = el.querySelector('.hex');
-  colorInput.addEventListener('input', () => {
-    hex.value = colorInput.value.toUpperCase();
-  });
-  colorInput.addEventListener('change', () => done(colorInput.value.toUpperCase()));
-  const applyHex = () => {
-    let v = hex.value.trim();
-    if (!v.startsWith('#')) v = `#${v}`;
-    if (/^#[0-9a-fA-F]{6}$/.test(v)) done(v.toUpperCase());
-    else hex.focus();
-  };
-  el.querySelector('[data-apply]').addEventListener('click', applyHex);
-  hex.addEventListener('keydown', (e) => e.key === 'Enter' && applyHex());
+  el.querySelector('input[type=color]').addEventListener('change', (e) => done(e.target.value.toUpperCase()));
   return pop;
 }
 
@@ -515,3 +528,84 @@ export function download(filename, blobOrText, type = 'application/octet-stream'
     a.remove();
   }, 1000);
 }
+
+// ───────── 값 칸 ─────────
+
+/** 날짜·시각 입력란: 평소에는 앱의 표기로 보이고, 고칠 때만 원래 입력란이 나온다 */
+export function dateFields(root) {
+  root.querySelectorAll('input[type=date].pill, input[type=time].pill').forEach((input) => {
+    if (input.parentElement.classList.contains('dt')) return;
+    const box = document.createElement('span');
+    box.className = `dt dt-${input.type}`;
+    input.before(box);
+    box.append(Object.assign(document.createElement('span'), { className: 'dt-t' }), input);
+    box.querySelector('.dt-t').setAttribute('aria-hidden', 'true');
+    if (input.type === 'date') input.max = '9999-12-31'; // 연도 네 자리를 다 쓰면 달로 넘어간다
+    // 숫자를 쓰는 동안에는 덜 쓴 값이 들어온다 (연도 0002, 0020, 달 0은 빈 값). 다 쓸 때까지 바뀐 것으로 알리지 않는다
+    let full = '';
+    let typing = false;
+    const writing = () => typing && (!input.value || (input.type === 'date' && input.value < '1000'));
+    const settle = () => {
+      if (writing()) input.value = full;
+      syncDates(root);
+    };
+    for (const type of ['input', 'change']) {
+      input.addEventListener(type, (e) => {
+        if (writing()) e.stopPropagation();
+        else full = input.value;
+      });
+    }
+    input.addEventListener('focus', () => {
+      full = input.value;
+      typing = false;
+    });
+    input.addEventListener('blur', settle);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') settle();
+      typing = /^(\d|Process)$/.test(e.key); // Process: 한글 입력 상태에서 누른 숫자
+    });
+    input.addEventListener('input', () => syncDates(root));
+    input.addEventListener('click', () => {
+      typing = false;
+      try {
+        input.showPicker();
+      } catch {}
+    });
+  });
+  syncDates(root);
+}
+
+export function syncDates(root) {
+  root.querySelectorAll('.dt').forEach((box) => {
+    const input = box.querySelector('input');
+    const t = box.querySelector('.dt-t');
+    let s = '없음';
+    if (input.value && input.type === 'time') s = fmtTime(input.value);
+    else if (input.value) {
+      const d = parseISO(input.value);
+      const y = d.getFullYear() === today().getFullYear() ? '' : `${d.getFullYear()}년 `;
+      s = `${y}${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+    }
+    t.textContent = s;
+    box.classList.toggle('empty', !input.value);
+  });
+}
+
+/** 값 단추: 고른 값이 보이고, 누르면 메뉴가 열린다 */
+export const valueButton = (attr, text, label) =>
+  `<button type="button" class="value-btn" ${attr} aria-haspopup="menu" aria-label="${esc(label)}: ${esc(text)}"><span>${esc(text)}</span>${icon('chevUD')}</button>`;
+
+export function setValue(btn, text) {
+  btn.querySelector('span').textContent = text;
+  btn.setAttribute('aria-label', `${btn.getAttribute('aria-label').split(':')[0]}: ${text}`);
+}
+
+/** 여러 개 고른 값: '1시간 전, 마감 시각', 셋부터는 '1일 전 외 2개' */
+export function listValue(names, none = '없음') {
+  if (!names.length) return none;
+  return names.length > 2 ? `${names[0]} 외 ${names.length - 1}개` : names.join(', ');
+}
+
+/** 빈 상태: 이름과 단추 하나 */
+export const emptyState = (title, attr, action) =>
+  `<div class="empty-state"><p>${esc(title)}</p><button type="button" class="btn" ${attr}>${esc(action)}</button></div>`;

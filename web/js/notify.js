@@ -82,7 +82,7 @@ async function check() {
         fired[key] = now;
         changed = true;
         const when = `${sameDay(due, new Date()) ? '' : `${fmtDateShort(due)} `}${fmtTime(t.due_time)}까지`;
-        send(t.title, m ? `마감 ${fmtDuration(m)} 전 · ${when}` : `지금 마감입니다 · ${when}`, key);
+        send(t.title, m ? `${when}, ${fmtDuration(m)} 남음` : `지금 마감, ${when}`, key);
       }
     }
   }

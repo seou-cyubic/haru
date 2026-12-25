@@ -46,7 +46,7 @@ async function query(q) {
       kind: 'event',
       marker: `<span class="sr-bar" style="--c:${eventColor(e)}"></span>`,
       title: mark(e.title, q),
-      sub: [esc(when), ...extra].join(' · '),
+      sub: [esc(when), ...extra].map((x) => `<span>${x}</span>`).join(''),
       open: (app) => app.focusEvent(e.id, date),
     };
   });
@@ -57,7 +57,7 @@ async function query(q) {
       kind: 'todo',
       marker: `<span class="sr-circ${t.done ? ' on' : ''}"${c ? ` style="--c:${c}"` : ''}>${t.done ? icon('check') : ''}</span>`,
       title: mark(t.title, q),
-      sub: esc(t.done ? `완료됨 · ${when}` : when),
+      sub: `<span>${esc(when)}</span>${t.done ? '<span>완료됨</span>' : ''}`,
       done: t.done,
       open: (app) => app.editTodo(t.id),
     };
@@ -69,17 +69,15 @@ async function query(q) {
       kind: 'memo',
       marker: `<span class="sr-dot" style="--c:${MEMO_DOT[m.color] || MEMO_DOT.yellow}"></span>`,
       title: mark(title, q),
-      sub: [esc(relTime(m.updated_at)), line && line !== title ? mark(line, q) : ''].filter(Boolean).join(' · '),
+      sub: [esc(relTime(m.updated_at)), line && line !== title ? mark(line, q) : ''].filter(Boolean).map((x) => `<span>${x}</span>`).join(''),
       open: (app) => app.openMemo(m.id),
     };
   });
   if (events.length) groups.push(['일정', events]);
-  if (todos.length) groups.push(['할 일·마감', todos]);
+  if (todos.length) groups.push(['할 일', todos]);
   if (memos.length) groups.push(['메모', memos]);
   return groups;
 }
-
-const HINT = '일정·할 일의 제목·장소·메모, 그리고 메모 글로 찾습니다.';
 
 // ───────── 넓은 화면: 툴바 검색 필드 ─────────
 
@@ -242,7 +240,7 @@ export function openSearch(app, { onClose } = {}) {
     const q = input.value.trim();
     clear.hidden = !input.value;
     if (!q) {
-      box.innerHTML = `<p class="ss-hint">${HINT}</p>`;
+      box.innerHTML = '';
       items = [];
       return;
     }

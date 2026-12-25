@@ -106,7 +106,7 @@ export function lunarText(info, mode = state.settings.lunar) {
     if (d === 15) return `음 ${lm}.15`;
     return '';
   }
-  return d === 1 ? `음 ${lm}.1` : `${lm}.${d}`;
+  return `음 ${lm}.${d}`;
 }
 
 export function lunarLong(info) {

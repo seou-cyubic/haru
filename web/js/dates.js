@@ -146,7 +146,7 @@ export function fmtDateLong(d, withYear = false) {
 }
 
 export function fmtDateShort(d) {
-  return `${d.getMonth() + 1}.${d.getDate()} (${WD[d.getDay()]})`;
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
 }
 
 /** 일정 시간 범위 문자열 */
@@ -154,22 +154,23 @@ export function fmtRange(occ) {
   const s = parseDT(occ.start);
   const e = parseDT(occ.end);
   if (occ.all_day) {
-    if (occ.start === occ.end) return `${fmtDateLong(s)} (종일)`;
-    return `${fmtDateShort(s)} – ${fmtDateShort(e)} (종일, ${diffDays(s, e) + 1}일)`;
+    if (occ.start === occ.end) return `${fmtDateLong(s)} 종일`;
+    const tail = s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear() ? `${e.getDate()}일` : fmtMonthDay(e);
+    return `${fmtMonthDay(s)} – ${tail}, ${diffDays(s, e) + 1}일간`;
   }
   if (sameDay(s, e) || (e.getHours() === 0 && e.getMinutes() === 0 && diffDays(s, e) === 1)) {
-    return `${fmtDateLong(s)}  ${fmtTime(s)} – ${fmtTime(e)}`;
+    return `${fmtDateLong(s)} ${fmtTime(s)} – ${fmtTime(e)}`;
   }
-  return `${fmtDateShort(s)} ${fmtTime(s)} – ${fmtDateShort(e)} ${fmtTime(e)}`;
+  return `${fmtMonthDay(s)} ${fmtTime(s)} – ${fmtMonthDay(e)} ${fmtTime(e)}`;
 }
 
-/** 'D-3' / 'D-day' / 'D+2' */
+/** '3일 뒤' / '오늘' / '2일 전' */
 export function dday(d) {
   const n = diffDays(today(), d);
   if (n === 0) return '오늘';
   if (n === 1) return '내일';
   if (n === -1) return '어제';
-  return n > 0 ? `D-${n}` : `D+${-n}`;
+  return n > 0 ? `${n}일 뒤` : `${-n}일 전`;
 }
 
 export function fmtDuration(min) {
@@ -181,8 +182,8 @@ export function fmtDuration(min) {
 
 export function reminderLabel(min, allDay) {
   if (allDay) {
-    if (min === 0) return '당일 오전 9시';
-    if (min % 1440 === 0) return `${min / 1440}일 전 오전 9시`;
+    if (min === 0) return `당일 ${fmtTime('09:00')}`;
+    if (min % 1440 === 0) return `${min / 1440}일 전 ${fmtTime('09:00')}`;
     return `${fmtDuration(min)} 전`;
   }
   if (min === 0) return '정시';

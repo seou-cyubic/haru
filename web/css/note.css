@@ -40,7 +40,7 @@ html[data-resize="nwse"] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--r-group);
   background: var(--memo);
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.14);
   --bar-p: 30%;
@@ -72,11 +72,11 @@ html[data-resize="nwse"] {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: 11px;
   font-weight: 600;
-  color: var(--danger);
+  color: var(--memo-ink);
+  max-height: 26px;
+  line-height: 13px;
 }
 .note-btn {
   display: grid;
@@ -84,18 +84,10 @@ html[data-resize="nwse"] {
   width: 28px;
   height: 28px;
   flex: none;
-  border-radius: 7px;
+  border-radius: var(--r-inner);
   color: var(--memo-ink);
-  opacity: 0.55;
-  transition: opacity 0.12s;
-}
-.note:hover .note-btn,
-.note:focus-within .note-btn,
-.note-btn:focus-visible {
-  opacity: 0.9;
 }
 .note-btn:hover {
-  opacity: 1;
   background: rgba(0, 0, 0, 0.07);
 }
 .note-btn svg.i {
@@ -115,8 +107,8 @@ html[data-resize="nwse"] {
   background: transparent;
   color: var(--memo-text, var(--label));
   font: inherit;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 13px;
+  line-height: 20px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -125,20 +117,47 @@ html[data-resize="nwse"] {
 }
 
 /* 지우기 확인 */
-.note-confirm {
-  max-width: 220px;
-}
 .note-confirm p {
   margin: 0 0 12px;
-  line-height: 1.45;
 }
 .note-confirm .row {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
-.popover.note-pop {
-  width: auto;
+/* 작은 창이지만 마우스로 쓴다: 메뉴와 단추를 휴대폰 크기로 키우지 않는다 (app.css의 좁은 화면 규칙을 되돌린다) */
+.note-body .popover {
+  font-size: 13px;
+  line-height: 18px;
+}
+.note-body .popover.menu-pop {
+  min-width: 180px;
+  padding: 5px;
+  border-radius: var(--r-group);
+}
+.note-body .popover.note-pop {
+  padding: 14px 16px;
+  border-radius: var(--r-dialog);
+}
+.note-body .menu-item {
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--r-inner);
+}
+.note-body .menu-colors {
+  gap: 8px;
+  padding: 6px 10px;
+}
+.note-body .menu-color {
+  width: 20px;
+  height: 20px;
+}
+.note-body .btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 13px;
 }
 
 /* 불러오지 못했을 때 */

@@ -65,7 +65,7 @@ async function load({ settings = false } = {}) {
       closeWindow();
       return;
     }
-    setStatus('불러오지 못했습니다');
+    setStatus('불러오지 못했습니다.');
     return;
   }
   setStatus('');
@@ -78,7 +78,7 @@ async function load({ settings = false } = {}) {
     if (atEnd) $text.setSelectionRange(m.body.length, m.body.length);
   }
   if (!dirty()) saved = m.body;
-  document.title = `${m.body.split('\n').find((l) => l.trim())?.trim() || '메모'} — Haru`;
+  document.title = `Haru ${m.body.split('\n').find((l) => l.trim())?.trim() || '메모'}`;
 }
 
 async function save() {
@@ -95,8 +95,9 @@ async function save() {
       changed();
     })
     .catch((e) => {
-      if (e.status === 404) closeWindow();
-      else setStatus('저장하지 못했습니다 — 다시 시도합니다');
+      if (e.status === 404) return closeWindow();
+      setStatus('저장하지 못해 재시도합니다.');
+      timer = setTimeout(save, 5000);
     })
     .finally(() => {
       saving = null;
@@ -117,7 +118,7 @@ async function setColor(color) {
     changed();
   } catch {
     $note.dataset.memo = memo.color;
-    setStatus('색을 바꾸지 못했습니다');
+    setStatus('색을 바꾸지 못했습니다.');
   }
 }
 
@@ -128,7 +129,7 @@ async function newNote() {
     ipc('note', { id: m.id, on: true, focus: true });
     changed();
   } catch {
-    setStatus('새 메모를 만들지 못했습니다');
+    setStatus('메모를 만들지 못했습니다.');
   }
 }
 
@@ -145,28 +146,27 @@ async function remove() {
     await del(`/api/memos/${id}`, { quiet: true });
   } catch (e) {
     if (e.status !== 404) {
-      setStatus('지우지 못했습니다');
+      setStatus('삭제하지 못했습니다.');
       return;
     }
   }
   closeWindow();
 }
 
-/** ⋯ 메뉴: 색 · 메모 목록 열기 · 메모 삭제… */
+/** ⋯ 메뉴: 색 · 목록에서 열기 · 삭제… */
 function showMenu(anchor) {
   const cur = memo?.color;
   menu(anchor, [
-    ...MEMO_COLORS.map(([k, label]) => ({ label, color: `var(--memo-${k}-dot)`, checked: cur === k, radio: true, act: () => setColor(k) })),
+    { colors: MEMO_COLORS.map(([k, label]) => ({ label, color: `var(--memo-${k}-dot)`, checked: cur === k, act: () => setColor(k) })) },
     '-',
     {
-      label: '메모 목록에서 열기',
+      label: '목록에서 열기',
       act: async () => {
         await save();
         ipc('open', { path: `#/memo/${id}` });
       },
     },
-    '-',
-    { label: '메모 삭제…', danger: true, act: () => askRemove(anchor) },
+    { label: '삭제…', danger: true, act: () => askRemove(anchor) },
   ], { label: '메모 메뉴' });
 }
 
@@ -178,7 +178,7 @@ function askRemove(anchor) {
   }
   const pop = popover(
     anchor,
-    `<div class="note-confirm"><p><b>이 메모를 삭제할까요?</b><br>삭제하면 되돌릴 수 없습니다.</p>
+    `<div class="note-confirm"><p><b>이 메모를 삭제하겠습니까?</b><br>삭제하면 되돌릴 수 없습니다.</p>
       <div class="row"><button type="button" class="btn btn-sm" data-no>취소</button>
       <button type="button" class="btn btn-sm btn-destructive" data-yes>삭제</button></div></div>`,
     { label: '메모 삭제', className: 'note-pop', below: true },

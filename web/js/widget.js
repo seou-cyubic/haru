@@ -10,7 +10,7 @@ import { dayWord, dueEnd, endKey, isLate, leftFull, refreshDue, whenText } from 
 import { newStickyMemo } from './memos.js';
 import { startReminders } from './notify.js';
 import { parseQuick } from './quick.js';
-import { bindRoutineRows, fmtNum, fmtValue, keepFocus, parseValue, routineRowHTML, routineSlots } from './routines.js';
+import { bindRoutineRows, fmtNum, fmtValue, keepFocus, parseValue, routineRowHTML, routineSlots, tally } from './routines.js';
 import {
   applySettings, dateClass, dayInfo, ensureDays, eventColor, holidayName, invalidateEvents, invalidateRoutineRecords,
   isCalendarVisible, loadEvents, loadRoutines, loadTodos, lunarLong, nextRoutineReset, nowLocal, saveRoutineRecord, state, todoColor, visibleHolidays,
@@ -103,11 +103,11 @@ function shell() {
         <button type="button" class="w-add" data-new aria-label="새 일정" title="새 일정">${icon('plus')}</button></div>
       <div class="wa-list" id="wa-list"></div>
       <div class="wa-sec"><span class="wa-sh">마감</span><span class="wa-cnt" id="wa-dcnt"></span>
-        <button type="button" class="w-add" data-quick aria-label="새 마감·할 일" title="새 마감·할 일">${icon('plus')}</button></div>
+        <button type="button" class="w-add" data-quick aria-label="새 마감" title="새 마감">${icon('plus')}</button></div>
       <div class="wa-list" id="wa-dues"></div>
     </div>
     <form class="wq" id="wq" autocomplete="off" hidden>
-      <label class="wq-field">${icon('plus')}<input name="q" maxlength="300" placeholder="예: 보고서 6시까지" aria-label="빠른 추가"></label>
+      <label class="wq-field">${icon('plus')}<input name="q" maxlength="300" placeholder="새로운 할 일" aria-label="빠른 추가"></label>
       <div class="wq-line"><span class="wq-token" id="wq-token"></span><button type="button" class="wq-more" data-new>자세히…</button></div>
     </form>
     <span class="w-grip" aria-hidden="true"></span>`;
@@ -161,9 +161,9 @@ function renderHead() {
   if (atToday()) {
     const info = dayInfo(iso(t));
     h.innerHTML = label;
-    h.title = [lunarLong(info), ...visibleHolidays(info).map(holidayName)].filter(Boolean).join(' · ');
+    h.title = [lunarLong(info), ...visibleHolidays(info).map(holidayName)].filter(Boolean).join(', ');
   } else {
-    h.innerHTML = `<button type="button" class="wa-home" data-today title="누르면 오늘로 돌아갑니다">${label}</button>`;
+    h.innerHTML = `<button type="button" class="wa-home" data-today title="오늘로 돌아가기">${label}</button>`;
     h.removeAttribute('title');
   }
 }
@@ -218,7 +218,7 @@ function renderGrid(weeks) {
       const said = [m.ev && '일정 있음', m.late ? '지난 마감 있음' : m.due && '마감 있음'].filter(Boolean);
       const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일${[...names, ...said].map((x) => `, ${x}`).join('')}`;
       return `<button type="button" class="${cls.join(' ')}" data-date="${k}" role="gridcell" aria-selected="${sameDay(d, selected)}"
-        aria-label="${esc(label)}"${names.length ? ` title="${esc(names.join(' · '))}"` : ''}><span class="n">${d.getDate()}</span><span class="mk" aria-hidden="true">${mk}</span></button>`;
+        aria-label="${esc(label)}"${names.length ? ` title="${esc(names.join(', '))}"` : ''}><span class="n">${d.getDate()}</span><span class="mk" aria-hidden="true">${mk}</span></button>`;
     })
     .join('');
   // 같은 모습이면 다시 그리지 않는다 (마우스를 올린 칸이 깜박이지 않게)
@@ -277,7 +277,7 @@ function renderList() {
   const info = dayInfo(k);
   const head = sameDay(selected, t) ? '오늘 일정' : `${selected.getMonth() + 1}월 ${selected.getDate()}일 ${WD[selected.getDay()]}요일`;
   const extras = [...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])];
-  $('wa-sh').innerHTML = `${esc(head)}${extras.length ? `<span class="x"> · ${esc(extras.join(' · '))}</span>` : ''}`;
+  $('wa-sh').innerHTML = `${esc(head)}${extras.map((x) => `<span class="x">${esc(x)}</span>`).join('')}`;
 
   const rows = [];
   for (const h of visibleHolidays(info)) {
@@ -294,24 +294,32 @@ function renderList() {
 
   // 마감: 고른 날과 상관없이 끝내지 않은 것 모두
   const dues = openDues();
-  $('wa-dcnt').textContent = dues.length ? String(dues.length) : '';
-  $('wa-dues').innerHTML = dues.length
-    ? dues
-        .map((x) => {
-          const c = todoColor(x);
-          const meta = dueMeta(x);
-          return `<div class="wa-row wa-todo" data-todo="${x.id}" role="button" tabindex="0">
+  const dueRow = (x) => {
+    const c = todoColor(x);
+    const meta = dueMeta(x);
+    return `<div class="wa-row wa-todo" data-todo="${x.id}" role="button" tabindex="0">
       <button type="button" class="w-circ" data-tick="${x.id}" aria-label="${esc(x.title)} 완료" ${c ? `style="--c:${esc(c)}"` : ''}></button>
       <span class="tx"><span class="t">${x.priority ? `<span class="prio">${'!'.repeat(x.priority)}</span>` : ''}${esc(x.title)}</span>${
-            meta ? `<span class="m">${meta}</span>` : ''}</span></div>`;
-        })
-        .join('')
-    : '<p class="w-empty">남은 마감이 없습니다</p>';
+        meta ? `<span class="m">${meta}</span>` : ''}</span></div>`;
+  };
+  const dated = dues.filter((x) => x.due_date);
+  const undated = dues.filter((x) => !x.due_date);
+  $('wa-dcnt').textContent = dated.length ? String(dated.length) : '';
+  $('wa-dues').innerHTML =
+    (dated.length ? dated.map(dueRow).join('') : '<p class="w-empty">마감 없음</p>') +
+    (undated.length ? `<div class="wa-sec wa-sub"><span class="wa-sh">날짜 없음</span><span class="wa-cnt">${undated.length}</span></div>${undated.map(dueRow).join('')}` : '');
 
   if (k !== listKey) {
     listKey = k;
     $('wa-body').scrollTop = 0;
   }
+  markMore();
+}
+
+/** 아래에 더 있으면 목록 끝을 흐리게 (글자 중간이 잘려 보이지 않게) */
+function markMore() {
+  const box = $(KIND === 'routines' ? 'wr-list' : 'wa-body');
+  box?.classList.toggle('more', box.scrollHeight - box.clientHeight - box.scrollTop > 4);
 }
 
 async function renderAgendaWidget() {
@@ -349,11 +357,11 @@ function resetLabel() {
   const next = nextRoutineReset();
   if (!next) return '';
   const soon = soonWord(next);
-  if (soon) return `${soon} 기록하고 새로 시작합니다`;
+  if (soon) return `${soon} 초기화`;
   const d = new Date(next);
   const n = diffDays(today(), new Date(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = n === 0 ? '오늘' : n === 1 ? '내일' : `${d.getMonth() + 1}월 ${d.getDate()}일`;
-  return `${day} ${fmtTime(d, true)}에 기록하고 새로 시작합니다`;
+  return `${day} ${fmtTime(d, true)}에 초기화`;
 }
 
 /** 루틴 묶음: 주기와 초기화 시각이 같은 것끼리. 초기화가 가까운 묶음부터 (같으면 매일·매주·매월 순) */
@@ -370,12 +378,11 @@ function routineGroups(items) {
   return [...groups.values()].sort((a, b) => a.next.localeCompare(b.next) || PERIOD_ORDER[a.r.period] - PERIOD_ORDER[b.r.period]);
 }
 
-/** 묶음 이름: '매일 · 10:00', '매주 월요일 · 00:00', '매월 말일 · 00:00' */
+/** 묶음 이름: '매일', '매주 월요일', '매월 말일' */
 function groupLabel(r) {
-  const t = fmtTime(r.reset_time);
-  if (r.period === 'weekly') return `매주 ${WD[r.reset_weekday]}요일 · ${t}`;
-  if (r.period === 'monthly') return `매월 ${r.reset_day === 31 ? '말일' : `${r.reset_day}일`} · ${t}`;
-  return `매일 · ${t}`;
+  if (r.period === 'weekly') return `매주 ${WD[r.reset_weekday]}요일`;
+  if (r.period === 'monthly') return `매월 ${r.reset_day === 31 ? '말일' : `${r.reset_day}일`}`;
+  return '매일';
 }
 
 function renderRoutinesWidget() {
@@ -384,10 +391,9 @@ function renderRoutinesWidget() {
   let html;
   let groups = [];
   if (!state.routines.some((r) => !r.archived)) {
-    html = `<div class="w-empty">매일·매주·매월 하는 일을 루틴으로 만들면 여기서 체크합니다.
-      <button type="button" class="w-cap" data-r-create>루틴 만들기</button></div>`;
+    html = `<div class="w-none"><p>루틴 없음</p><button type="button" class="w-cap" data-r-create>새 루틴</button></div>`;
   } else if (!items.length) {
-    html = '<p class="w-empty">오늘 할 루틴이 없습니다.</p>';
+    html = '<p class="w-empty">오늘 할 루틴 없음</p>';
   } else {
     groups = routineGroups(items);
     // 묶음이 둘 이상이면 머리에 초기화 시각을, 1시간 안으로 다가오면 '40분 뒤 초기화'를 붙인다
@@ -396,22 +402,22 @@ function renderRoutinesWidget() {
         const soon = soonWord(g.next);
         const head =
           groups.length > 1
-            ? `<div class="wr-group"><span>${esc(groupLabel(g.r))}</span>${soon ? `<span class="wr-soon">${soon} 초기화</span>` : ''}</div>`
+            ? `<div class="wr-group"><span>${esc(groupLabel(g.r))}</span>${soon ? `<span class="wr-soon">${soon} 초기화</span>` : `<span class="wr-at">${esc(fmtTime(g.r.reset_time))}에 초기화</span>`}</div>`
             : '';
         return head + g.items.map(({ r, slot }) => routineRowHTML(r, slot, { meta: false, valueText: true })).join('');
       })
       .join('');
   }
   keepFocus(list, () => (list.innerHTML = html));
-  const counted = items.filter(({ slot }) => slot.status === 'done' || slot.scheduled);
-  const done = counted.filter(({ slot }) => slot.status === 'done').length;
-  $('wr-sum').textContent = counted.length ? `오늘 ${done}/${counted.length}` : '';
+  const { done, all } = tally(items.map(({ slot }) => slot));
+  $('wr-sum').textContent = all ? `오늘 ${done}/${all}` : '';
   // 아래 한 줄은 모든 루틴이 같은 때에 초기화될 때만 (다르면 묶음 머리가 알려 준다)
   const foot = $('w-foot');
   const label = groups.length && new Set(groups.map((g) => g.next)).size === 1 ? resetLabel() : '';
   foot.textContent = label;
   foot.hidden = !label;
   foot.classList.toggle('soon', !!label && !!soonWord(groups[0].next));
+  markMore();
 }
 
 // ───────── 루틴 숫자 입력 판 ─────────
@@ -450,10 +456,10 @@ function openValue(row) {
   pane.innerHTML = `
     <div class="wval-h"><b>${esc(r.title)}</b>${r.target != null ? `<span>목표 ${esc(fmtValue(r, r.target))}</span>` : ''}</div>
     <div class="wval-step">
-      <button type="button" class="wval-sb" data-v-step="-1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 빼기">${icon('minus')}</button>
+      <button type="button" class="wval-sb" data-v-step="-1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 빼기">${icon('minus')}${esc(fmtNum(step))}</button>
       <label class="wval-num"><input inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(row.dataset.value || '')}"
         aria-label="${esc(r.title)}${unit ? ` (${esc(unit)})` : ''}">${unit ? `<span>${esc(unit)}</span>` : ''}</label>
-      <button type="button" class="wval-sb" data-v-step="1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 더하기">${icon('plus')}</button>
+      <button type="button" class="wval-sb" data-v-step="1" aria-label="${esc(`${fmtNum(step)}${unit}`)} 더하기">${icon('plus')}${esc(fmtNum(step))}</button>
     </div>
     <p class="wval-hint"></p>
     <div class="wval-b"><button type="button" class="w-cap" data-v-clear>지우기</button><button type="button" class="w-cap prom" data-v-done>완료</button></div>`;
@@ -474,11 +480,10 @@ function valueHint(pane) {
   const r = state.routines.find((x) => x.id === Number(pane.dataset.rid));
   if (!r) return;
   const v = parseValue(pane.querySelector('input').value);
-  const every = `한 번에 ${fmtValue(r, valueStep(r))}씩`;
   let left = '';
-  if (r.target != null && typeof v === 'number') left = v >= r.target ? '목표를 채웠습니다 · ' : `${fmtValue(r, r.target - v)} 남음 · `;
-  else if (r.target != null && v === null) left = `${fmtValue(r, r.target)} 남음 · `;
-  pane.querySelector('.wval-hint').textContent = left + every;
+  if (r.target != null && typeof v === 'number') left = v >= r.target ? '목표 달성' : `${fmtValue(r, Math.round((r.target - v) * 100) / 100)} 남음`;
+  else if (r.target != null && v === null) left = `${fmtValue(r, r.target)} 남음`;
+  pane.querySelector('.wval-hint').textContent = left;
 }
 
 function stepValue(pane, dir) {
@@ -494,7 +499,7 @@ function stepValue(pane, dir) {
 async function saveValue(pane, clear = false) {
   const value = clear ? null : parseValue(pane.querySelector('input').value);
   if (value === undefined) {
-    toast('숫자로 적어 주세요 (예: 5.2)');
+    toast('숫자로 적어 주세요.');
     return;
   }
   closeValue();
@@ -596,7 +601,7 @@ async function toggleTodo(id) {
     changed();
     if (r.advanced) toast(`다음 할 일: ${fmtDateShort(parseISO(r.next))}`);
     else if (r.todo?.done) {
-      toast('완료했습니다', {
+      toast('완료함', {
         action: {
           label: '실행 취소',
           fn: async () => {
@@ -616,7 +621,7 @@ async function toggleTodo(id) {
 // 빠른 추가: '보고서 6시까지'처럼 쓰면 마감으로 (날짜를 말하지 않으면 고른 날)
 function quickToken(text) {
   const q = parseQuick(text, { base: selected });
-  if (!text.trim()) return `${icon('flag')}<span>‘~까지’를 붙이면 마감이 됩니다</span>`;
+  if (!text.trim()) return '';
   if (q.time) return `${icon('flag')}<b>마감</b><span>${esc(dayWord(q.date))} ${esc(fmtTime(q.time, true))}까지</span>`;
   if (q.matched) return `${icon('check')}<b>할 일</b><span>${esc(dayWord(q.date))}까지</span>`;
   return `${icon('check')}<b>할 일</b><span>${sameDay(selected, today()) ? '오늘' : esc(fmtDateShort(selected))}</span>`;
@@ -683,7 +688,7 @@ function showEdit() {
   panel.setAttribute('aria-label', '위젯 편집');
   panel.innerHTML = `
     <h2>${KIND === 'routines' ? '루틴 위젯' : '일정 위젯'}</h2>
-    <div class="w-erow"><span>배경</span>
+    <div class="w-erow"><span>배경 불투명도</span>
       <div class="w-seg" role="group" aria-label="배경 불투명도">${ALPHAS.map(
         (a) => `<button type="button" data-alpha="${a}" aria-pressed="${a === cur}">${a}%</button>`,
       ).join('')}</div>
@@ -838,6 +843,8 @@ function bind() {
   }
 
   if (desktop) bindWindowControls();
+  document.addEventListener('scroll', markMore, true);
+  window.addEventListener('resize', markMore);
 
   setInterval(async () => {
     if (!booted) return;

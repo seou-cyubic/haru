@@ -115,7 +115,7 @@ def main():
     ok(True, "종료가 시작보다 빠르면 거부")
     weekly = c.req("POST", "/api/events", {"title": "주간회의", "start": "2026-12-07T10:00", "end": "2026-12-07T11:00",
                                             "rrule": {"freq": "weekly", "weekdays": [1, 3], "count": 8}})
-    ok(weekly["repeat_text"] == "매주 월·수요일, 8회", f"반복 설명: {weekly['repeat_text']}")
+    ok(weekly["repeat_text"] == "매주 월, 수요일, 8회", f"반복 설명: {weekly['repeat_text']}")
     c.req("POST", "/api/events", {"title": "월말정산", "all_day": True, "start": "2026-12-25", "end": "2026-12-25",
                                   "rrule": {"freq": "monthly", "monthly": "last_weekday"}})
     lunar = c.req("POST", "/api/events", {"title": "엄마 생신(음력)", "all_day": True, "start": "2026-12-19", "end": "2026-12-19",

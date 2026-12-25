@@ -6,7 +6,9 @@ import {
 } from './dates.js';
 import { defaultDeadlineTime } from './deadline.js';
 import { dayInfo, ensureDays, state } from './store.js';
-import { choose, colorPicker, dialog, esc, icon, kindSwitch, on, PRESETS, toast, toastError } from './ui.js';
+import {
+  choose, colorPicker, compact, dateFields, dialog, esc, kindSwitch, listValue, menu, on, PRESETS, setValue, syncDates, toast, toastError, valueButton,
+} from './ui.js';
 
 // ───────── 반복 규칙 ↔ 폼 ─────────
 
@@ -18,7 +20,7 @@ export function presetOptions(start) {
   const opts = [
     ['none', '반복 안 함'],
     ['daily', '매일'],
-    ['weekdays', '평일마다 (월–금)'],
+    ['weekdays', '평일마다'],
     ['weekly', `매주 ${wd}요일`],
     ['monthly_day', `매월 ${d}일`],
     ['monthly_nth', `매월 ${nthOfMonth(start)} ${wd}요일`],
@@ -119,11 +121,11 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
     if (!opts.some(([v]) => v === rep.mode)) rep.mode = 'custom';
     const custom = rep.mode === 'custom';
     const unitOpts = [
-      ['daily', '일'],
-      ['weekly', '주'],
-      ['monthly', '개월'],
-      ['yearly', '년'],
-      ['lunar_yearly', '년 (음력)'],
+      ['daily', '일마다'],
+      ['weekly', '주마다'],
+      ['monthly', '개월마다'],
+      ['yearly', '년마다'],
+      ['lunar_yearly', '년마다 (음력)'],
     ];
     const wd = WD[start.getDay()];
     container.innerHTML = `
@@ -138,25 +140,23 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
                 ? `<div class="group-row sub"><span class="row-text">간격</span><input class="input pill num-input" type="number" min="1" max="999" value="${rep.interval}" data-r="interval" aria-label="반복 간격">
                <select class="select pop-select" data-r="unit" aria-label="단위">${unitOpts
                  .map(([v, l]) => `<option value="${v}" ${v === rep.unit ? 'selected' : ''}>${l}</option>`)
-                 .join('')}</select><span>마다</span></div>
+                 .join('')}</select></div>
           ${
             rep.unit === 'weekly'
-              ? `<div class="group-row sub wrap"><span class="row-text">요일</span><span class="chips" role="group" aria-label="요일">${WD.map(
-                  (n, i) => `<button type="button" class="chip chip-round" data-wd="${i}" aria-pressed="${rep.weekdays.includes(i)}">${n}</button>`,
+              ? `<div class="group-row sub days-row"><span class="row-text">요일</span><span class="r-days" role="group" aria-label="요일">${WD.map(
+                  (n, i) => `<button type="button" class="day-circle" data-wd="${i}" aria-pressed="${rep.weekdays.includes(i)}" aria-label="${n}요일">${n}</button>`,
                 ).join('')}</span></div>`
               : ''
           }
           ${
             rep.unit === 'monthly'
-              ? `<div class="group-row sub wrap"><span class="row-text">기준</span>${[
+              ? `<div class="group-row sub"><span class="row-text">기준</span><select class="select pop-select" data-r="monthly" aria-label="매월 반복 기준">${[
                   ['day', `${start.getDate()}일`],
                   ['nth_weekday', `${nthOfMonth(start)} ${wd}요일`],
                   ...(isLastWeekdayOfMonth(start) ? [['last_weekday', `마지막 ${wd}요일`]] : []),
                 ]
-                  .map(
-                    ([v, l]) => `<label class="check"><input type="radio" name="rmonthly" value="${v}" ${rep.monthly === v ? 'checked' : ''} data-r="monthly">${l}</label>`,
-                  )
-                  .join('')}</div>`
+                  .map(([v, l]) => `<option value="${v}" ${rep.monthly === v ? 'selected' : ''}>${l}</option>`)
+                  .join('')}</select></div>`
               : ''
           }`
                 : ''
@@ -170,11 +170,16 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
           ${rep.end === 'until' ? `<input class="input pill" type="date" value="${rep.until}" data-r="until" aria-label="종료 날짜">` : ''}
           ${rep.end === 'count' ? `<input class="input pill num-input" type="number" min="1" max="5000" value="${rep.count}" data-r="count" aria-label="반복 횟수"><span>회</span>` : ''}
         </div>
-        <div class="group-row sub wrap"><span class="row-text">공휴일은 건너뛰기</span>
-          <label class="check"><input type="checkbox" data-skip="kr" ${rep.skip.includes('kr') ? 'checked' : ''}>한국</label>
-          <label class="check"><input type="checkbox" data-skip="jp" ${rep.skip.includes('jp') ? 'checked' : ''}>일본</label>
-        </div>`
+        <div class="group-row sub"><span class="row-text">공휴일</span><select class="select pop-select" data-r="skip" aria-label="공휴일">${[
+          ['', '포함'],
+          ['kr', '한국 공휴일 제외'],
+          ['jp', '일본 공휴일 제외'],
+          ['kr,jp', '한국, 일본 공휴일 제외'],
+        ]
+          .map(([v, l]) => `<option value="${v}" ${[...rep.skip].sort().reverse().join(',') === v ? 'selected' : ''}>${l}</option>`)
+          .join('')}</select></div>`
       }`;
+    dateFields(container);
   };
   render();
   const changedFn = () => onChange?.();
@@ -185,6 +190,7 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
       rep.mode = t.value;
       if (rep.mode === 'custom') {
         rep.unit = rep.unit || 'weekly';
+        if (rep.weekdays.length === 1) rep.weekdays = [getStart().getDay()]; // 날짜를 바꾼 뒤에 골라도 그날의 요일부터
       }
       render();
     } else if (k === 'unit') {
@@ -197,10 +203,7 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
     else if (k === 'interval') rep.interval = Math.max(1, Math.min(999, Number(t.value) || 1));
     else if (k === 'count') rep.count = Math.max(1, Math.min(5000, Number(t.value) || 1));
     else if (k === 'until') rep.until = t.value;
-    else if (t.dataset.skip) {
-      const c = t.dataset.skip;
-      rep.skip = t.checked ? [...new Set([...rep.skip, c])] : rep.skip.filter((x) => x !== c);
-    }
+    else if (k === 'skip') rep.skip = t.value ? t.value.split(',') : [];
     changedFn();
   });
   on(container, 'click', '[data-wd]', (_, b) => {
@@ -217,10 +220,13 @@ export function repeatControls(container, rep, getStart, { onChange } = {}) {
 
 export function askScope(verb, { allowThis = true } = {}) {
   const options = [];
-  if (allowThis) options.push({ value: 'this', label: '이 일정만' });
-  options.push({ value: 'following', label: '이후 일정 모두' });
-  options.push({ value: 'all', label: '모든 일정', desc: verb === '수정' ? '시간이나 반복을 바꾸면 따로 수정한 일정은 원래대로 돌아갑니다.' : '' });
-  return choose(verb === '삭제' ? '반복 일정을 삭제할까요?' : '반복 일정을 저장할까요?', options, { ok: verb === '삭제' ? '삭제' : '저장', danger: verb === '삭제' });
+  if (allowThis) options.push({ value: 'this', label: `이 일정만 ${verb}` });
+  options.push({ value: 'following', label: `이후 일정 모두 ${verb}` });
+  options.push({ value: 'all', label: `모든 일정 ${verb}` });
+  return choose(`반복 일정을 ${verb}하겠습니까?`, options, {
+    danger: verb === '삭제',
+    message: verb === '삭제' ? '삭제한 반복 일정은 되돌릴 수 없습니다.' : '시간이나 반복을 바꾸면 따로 수정한 일정은 원래대로 돌아갑니다.',
+  });
 }
 
 function scopeQuery(occ, scope) {
@@ -288,7 +294,6 @@ export async function deleteOccurrence(app, occ) {
     try {
       await del(`/api/events/${occ.id}${scopeQuery(occ, scope)}`);
       app.eventsChanged();
-      toast(scope === 'this' ? '이 일정을 삭제함' : '반복 일정을 삭제함');
     } catch (e) {
       toastError(e);
     }
@@ -373,6 +378,15 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
   let timePicked = prefill.pickedTime || false;
   const rep = repeatFromRule(origRule, start);
   const isOverride = !!occ?.is_override;
+  // 반복을 바꿨는지 알아볼 때 쓴다. 날짜를 옮기면 따라 바뀌는 요일은 바꾼 것으로 치지 않는다
+  const ruleKey = (d) => {
+    const r = ruleFromRepeat(rep, d);
+    if (r?.weekdays?.length === 1 && r.weekdays[0] === d.getDay()) delete r.weekdays;
+    return JSON.stringify(r);
+  };
+  const rule0 = ruleKey(start);
+
+  const remindersText = () => listValue([...f.reminders].sort((x, y) => y - x).map((m) => reminderLabel(m, allDay)));
 
   const body = document.createElement('form');
   body.className = 'dlg-body';
@@ -396,10 +410,9 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
         <select class="select pop-select" name="calendar" aria-label="캘린더">${calendars
           .map((c) => `<option value="${c.id}" ${c.id === f.calendar_id ? 'selected' : ''}>${esc(c.name)}</option>`)
           .join('')}</select></div>
-      <div class="group-row"><span class="row-text">색<small>이 일정만 다른 색으로</small></span>
-        <span class="hint" data-color-name>${f.color ? '' : '캘린더 색'}</span>
+      <div class="group-row"><span class="row-text">색</span>
         <button type="button" class="well" data-color style="--c:${f.color || calColor(f.calendar_id)}" aria-label="일정 색 바꾸기"></button></div>
-      <div class="group-row wrap"><span class="row-text">알림</span><span class="chips" data-reminders role="group" aria-label="알림"></span></div>
+      <div class="group-row"><span class="row-text">알림</span>${valueButton('data-reminders', remindersText(), '알림')}</div>
     </div></section>
     <section class="group"><div class="group-list">
       <div class="group-row"><input class="row-input" name="url" placeholder="링크" aria-label="링크" value="${esc(f.url)}" maxlength="2000" inputmode="url"></div>
@@ -407,7 +420,7 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
     </div></section>
     <p class="error-text" data-error hidden></p>`;
 
-  const foot = `${editing ? `<button type="button" class="btn btn-danger" data-delete>일정 삭제</button>` : ''}
+  const foot = `${editing ? `<button type="button" class="btn btn-danger" data-delete>${occ.recurring ? '삭제…' : '삭제'}</button>` : ''}
     <span class="spacer"></span><button type="button" class="btn" data-close>취소</button>
     <button type="submit" class="btn btn-primary" data-save form="ev-form">${editing ? '완료' : '추가'}</button>`;
   body.id = 'ev-form';
@@ -430,7 +443,9 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
     form.querySelector('[data-pair="end"] .row-text').textContent = allDay ? '종료일' : '종료';
     $f('st').hidden = allDay;
     $f('et').hidden = allDay;
+    syncDates(form);
   };
+  dateFields(form);
   fill();
 
   const readStart = () => {
@@ -475,19 +490,18 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
     repCtl = repeatControls(repeatBox, rep, () => start);
   }
 
-  const renderReminders = () => {
-    const base = allDay ? ALLDAY_REMINDERS : TIMED_REMINDERS;
-    const all = [...new Set([...base, ...f.reminders])].sort((a, b) => a - b);
-    form.querySelector('[data-reminders]').innerHTML = all
-      .map((m) => `<button type="button" class="chip" data-rem="${m}" aria-pressed="${f.reminders.includes(m)}">${esc(reminderLabel(m, allDay))}</button>`)
-      .join('');
-  };
-  renderReminders();
-  on(form, 'click', '[data-rem]', (_, b) => {
-    const m = Number(b.dataset.rem);
-    f.reminders = f.reminders.includes(m) ? f.reminders.filter((x) => x !== m) : [...f.reminders, m];
-    if (f.reminders.length > 5) f.reminders.shift();
-    renderReminders();
+  const renderReminders = () => setValue(form.querySelector('[data-reminders]'), remindersText());
+  on(form, 'click', '[data-reminders]', (_, b) => {
+    const all = [...new Set([...(allDay ? ALLDAY_REMINDERS : TIMED_REMINDERS), ...f.reminders])].sort((x, y) => y - x);
+    menu(b, all.map((m) => ({
+      label: reminderLabel(m, allDay),
+      checked: f.reminders.includes(m),
+      keep: true,
+      act: (sel) => {
+        f.reminders = sel ? [...f.reminders, m] : f.reminders.filter((x) => x !== m);
+        renderReminders();
+      },
+    })), { label: '알림', max: 5 });
   });
 
   form.addEventListener('change', async (e) => {
@@ -546,9 +560,8 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
       (c) => {
         f.color = c;
         form.querySelector('[data-color]').style.setProperty('--c', c || calColor(f.calendar_id));
-        form.querySelector('[data-color-name]').textContent = c ? '' : '캘린더 색';
       },
-      { allowNone: true, title: '일정 색 (✕ = 캘린더 색)' },
+      { allowNone: true, noneLabel: '캘린더 색', noneColor: calColor(f.calendar_id), title: '일정 색' },
     );
   });
 
@@ -577,7 +590,7 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
     };
     let q = '';
     if (editing && occ.recurring) {
-      const ruleChanged = JSON.stringify(payload.rrule) !== JSON.stringify(origRule) && !isOverride;
+      const ruleChanged = !isOverride && ruleKey(startV) !== rule0;
       const scope = await askScope('수정', { allowThis: !ruleChanged });
       if (!scope) return;
       q = scopeQuery(occ, scope);
@@ -602,9 +615,13 @@ export async function openEventEditor(app, { occ = null, prefill = {}, instant =
     await deleteOccurrence(app, occ);
   });
 
-  setTimeout(() => {
-    if (!editing) $f('title').focus();
-  }, 30);
+  if (!editing || !compact()) {
+    setTimeout(() => {
+      const t = $f('title');
+      t.focus();
+      t.setSelectionRange(t.value.length, t.value.length);
+    }, 30);
+  }
   return dl;
 }
 

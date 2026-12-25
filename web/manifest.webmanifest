@@ -1,7 +1,7 @@
 {
   "name": "Haru 캘린더",
   "short_name": "Haru",
-  "description": "한국·일본 공휴일을 함께 보는 캘린더",
+  "description": "한국과 일본의 공휴일을 함께 보는 캘린더",
   "lang": "ko",
   "start_url": "/",
   "scope": "/",

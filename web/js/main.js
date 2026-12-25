@@ -2,21 +2,21 @@
 
 import { get, setUnauthorizedHandler } from './api.js';
 import { showLogin } from './auth.js';
-import { addDays, iso, isoDT, parseDT, parseISO, sameDay, startOfDay, today } from './dates.js';
-import { refreshDue } from './deadline.js';
+import { addDays, iso, isoDT, parseDT, parseISO, sameDay, startOfDay, today, WD } from './dates.js';
+import { isLate, refreshDue } from './deadline.js';
 import { showDayPopover, showEventPopover } from './details.js';
 import { openEventEditor, saveMove } from './editor.js';
 import { bindMemoPanel, closeMemos, focusMemo, loadMemos, refreshMemos, renderMemoPanel, setStuck, updateMemoTimes } from './memos.js';
 import { startReminders } from './notify.js';
 import { bindSearchField, openSearch } from './search.js';
 import { openSettings } from './settings.js';
-import { accountMenu, bindSidebar, openCalendarsSheet, renderSidebar, syncMini } from './sidebar.js';
+import { bindSidebar, openCalendarsSheet, renderSidebar, syncMini } from './sidebar.js';
 import { bindRoutinePanel, openRoutineEditor, openRoutineHistory, renderRoutinePanel, showRoutineDay } from './routines.js';
 import {
   applySettings, ensureDays, invalidateEvents, invalidateRoutineRecords, loadRoutines, loadTodos, nextRoutineReset, nowLocal, routinesLeft, state,
 } from './store.js';
 import { bindTodoPanel, openTodoEditor, renderTodoPanel, toggleTodo } from './todos.js';
-import { closePopover, compact, debounce, dialog, esc, icon, isTyping, menu, toastError } from './ui.js';
+import { closePopover, compact, debounce, esc, icon, isTyping, menu, toastError } from './ui.js';
 import * as agendaView from './views/agenda.js';
 import * as monthView from './views/month.js';
 import * as weekView from './views/week.js';
@@ -59,7 +59,12 @@ function titleText() {
 function titleHTML() {
   const t = titleText();
   if (compact()) {
-    // 좁은 화면: 연도는 왼쪽 위 '‹ 2026' 단추에 있으므로 큰 제목에서는 뺀다 (iPhone 캘린더)
+    const d = state.cursor;
+    if (state.view === 'day') return esc(`${d.getDate()}일 ${WD[d.getDay()]}요일`);
+    if (state.view === 'week') {
+      const [a, b] = weekView.range('week');
+      return esc(a.getMonth() === b.getMonth() ? `${a.getDate()}일 – ${b.getDate()}일` : `${a.getMonth() + 1}월 ${a.getDate()}일 – ${b.getMonth() + 1}월 ${b.getDate()}일`);
+    }
     const short = t.replace(/^(\d{4})년 /, (m, y) => (state.view !== 'year' && (state.view === 'month' || Number(y) === today().getFullYear()) ? '' : m));
     return esc(short);
   }
@@ -123,12 +128,13 @@ function readHash(hash = location.hash) {
 
 function renderChrome() {
   $title.innerHTML = titleHTML();
-  document.title = `${titleText()} · Haru`;
+  document.title = `Haru ${titleText()}`;
   document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === state.view)));
   const open = state.todos.filter((t) => t.due_date && t.due_date <= iso(today())).length;
   document.querySelectorAll('[data-badge]').forEach((badge) => {
     badge.textContent = open ? String(open) : '';
     badge.hidden = !open;
+    badge.classList.toggle('late', state.todos.some((t) => isLate(t)));
   });
   document.querySelectorAll('[data-todos]').forEach((b) => b.setAttribute('aria-label', open ? `할 일, 오늘까지 ${open}개` : '할 일'));
   const left = routinesLeft();
@@ -338,9 +344,6 @@ const app = {
       $app.classList.toggle('side-open');
     }
   },
-  openShortcuts() {
-    openShortcuts();
-  },
   /** 메모 패널을 열고 그 메모로 (처음 여는 것이면 불러온 뒤) */
   async openMemo(id) {
     app.toggleMemoPanel(true);
@@ -386,25 +389,6 @@ const app = {
     $app.classList.remove('side-open');
   },
 };
-
-const SHORTCUTS = [
-  ['보기', [['Y', '연'], ['M', '월'], ['W', '주'], ['D', '일'], ['A 또는 L', '목록']]],
-  ['이동', [['T', '오늘'], ['← 또는 K', '이전'], ['→ 또는 J', '다음']]],
-  ['만들기·찾기', [['N 또는 C', '새 일정 또는 마감'], ['/ 또는 Ctrl+F', '검색'], ['Ctrl+,', '설정']]],
-  ['인스펙터', [['X', '할 일'], ['R', '루틴'], ['E', '메모'], ['Ctrl+Alt+S', '사이드바']]],
-];
-
-function openShortcuts() {
-  dialog({
-    title: '키보드 단축키',
-    className: 'small shortcuts',
-    body: SHORTCUTS.map(
-      ([h, list]) => `<section class="group"><h3 class="group-head">${h}</h3><div class="group-list">${list
-        .map(([k, l]) => `<div class="group-row"><span class="row-text">${l}</span><kbd>${esc(k)}</kbd></div>`)
-        .join('')}</div></section>`,
-    ).join(''),
-  });
-}
 
 async function reloadData() {
   const [settings, calendars] = await Promise.all([get('/api/settings'), get('/api/calendars')]);
@@ -454,8 +438,11 @@ function buildShell() {
   document.querySelectorAll('[data-icon]').forEach((el) => {
     el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
   });
-  const seg = VIEWS.map((v) => `<button type="button" data-view="${v}" aria-pressed="false">${VIEW_LABEL[v]}</button>`).join('');
-  document.querySelectorAll('.view-switch').forEach((el) => (el.innerHTML = seg));
+  // 휴대폰의 주 보기는 사흘이 보이므로 '3일'
+  document.querySelectorAll('.view-switch').forEach((el) => {
+    const label = el.classList.contains('block') ? { ...VIEW_LABEL, week: '3일' } : VIEW_LABEL;
+    el.innerHTML = VIEWS.map((v) => `<button type="button" data-view="${v}" aria-pressed="false">${label[v]}</button>`).join('');
+  });
 
   // 사이드바: 넓은 화면에서 가려 두었으면 그대로
   try {
@@ -509,6 +496,7 @@ function buildShell() {
   bindMemoPanel($mpanel, app);
 
   document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return; // 메뉴 등이 이미 처리한 키
     const mod = e.ctrlKey || e.metaKey;
     // Ctrl+, 설정 · Ctrl+F 검색 · Ctrl+Alt+S 사이드바 (대화상자가 열려 있지 않을 때)
     if (mod && !document.querySelector('dialog[open]')) {

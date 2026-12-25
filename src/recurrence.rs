@@ -410,7 +410,7 @@ impl Rule {
                     } else {
                         format!("{n}주마다")
                     },
-                    days.join("·")
+                    days.join(", ")
                 )
             }
             Freq::Monthly => {
@@ -445,7 +445,7 @@ impl Rule {
         if let Some(c) = self.count {
             s.push_str(&format!(", {c}회"));
         } else if let Some(u) = self.until {
-            s.push_str(&format!(", {}까지", u.format("%Y.%-m.%-d")));
+            s.push_str(&format!(", {}까지", u.format("%Y년 %-m월 %-d일")));
         }
         if !self.skip_holidays.is_empty() {
             s.push_str(", 공휴일 제외");

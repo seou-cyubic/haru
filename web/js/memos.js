@@ -3,7 +3,7 @@
 // 글은 쓰는 대로 잠시 뒤 저장된다 (저장 단추 없음).
 
 import { del, get, post, put } from './api.js';
-import { contextMenu, esc, icon, menu, on, toast, toastError } from './ui.js';
+import { contextMenu, emptyState, esc, icon, menu, on, toast, toastError } from './ui.js';
 
 /** [값, 이름] — 실제 색은 CSS의 --memo-값 (밝은·어두운 테마) */
 export const MEMO_COLORS = [
@@ -53,8 +53,8 @@ export function relTime(isoStr, now = new Date()) {
   if (t >= d0) return `${Math.floor(s / 3600)}시간 전`;
   if (t >= new Date(d0.getTime() - 86400000)) return '어제';
   return t.getFullYear() === now.getFullYear()
-    ? `${t.getMonth() + 1}.${t.getDate()}`
-    : `${t.getFullYear()}.${t.getMonth() + 1}.${t.getDate()}`;
+    ? `${t.getMonth() + 1}월 ${t.getDate()}일`
+    : `${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일`;
 }
 
 /** 서버의 메모를 받아 오되, 아직 저장하지 않은 글은 지킨다 */
@@ -92,17 +92,12 @@ function cardHTML(m) {
             }>${icon('tack')}</button>`
           : ''
       }
-      <button type="button" class="m-act" data-m-more aria-haspopup="menu" aria-label="메모 메뉴: ${desktop ? '바탕화면에 붙이기, ' : ''}색, 삭제">${icon('more')}</button>
+      <button type="button" class="m-act" data-m-more aria-haspopup="menu" aria-label="메모 메뉴">${icon('more')}</button>
     </div>
   </article>`;
 }
 
-const EMPTY = () => `<div class="mp-empty">
-    <p class="mp-empty-title">메모 없음</p>
-    <p>장보기 목록, 이번 주 목표, 자주 찾는 번호처럼 날짜와 상관없이 늘 볼 것을 적어 두세요.</p>
-    ${desktop ? `<p>메모의 ⋯ 메뉴에서 ‘바탕화면에 붙이기’를 고르면 캘린더를 열지 않아도 늘 보입니다.</p>` : ''}
-    <button type="button" class="btn" data-m-new>새 메모</button>
-  </div>`;
+const EMPTY = () => emptyState('메모 없음', 'data-m-new', '새 메모');
 
 export function renderMemoPanel(panel, { force = false } = {}) {
   panelRef = panel;
@@ -114,7 +109,7 @@ export function renderMemoPanel(panel, { force = false } = {}) {
   }
   pendingRender = false;
   const head = `<header class="ih"><h2>메모</h2><span class="ih-tools">
-      <button type="button" class="icon-btn prom" data-m-new aria-label="새 메모" title="새 메모">${icon('compose')}</button></span></header>`;
+      <button type="button" class="icon-btn glass" data-m-new aria-label="새 메모" title="새 메모">${icon('plus')}</button></span></header>`;
   if (!loaded) {
     panel.innerHTML = `${head}<div class="isc mp-list"><p class="empty">불러오는 중…</p></div>`;
     loadMemos()
@@ -245,21 +240,21 @@ async function toggleStick(id) {
   await save(id);
   const onNow = !stuck.has(id);
   ipc('note', { id, on: onNow });
-  if (onNow) toast('바탕화면에 붙임 · 메모 창을 끌어 옮길 수 있습니다');
+  if (onNow) toast('바탕화면에 붙임');
 }
 
 const MEMO_DOT = (k) => `var(--memo-${k}-dot)`;
 
-/** 메모 ⋯ 메뉴: 바탕화면에 붙이기 · 색 · 메모 삭제 */
+/** 메모 ⋯ 메뉴: 바탕화면에 붙이기 · 색 · 삭제 */
 function memoMenu(panel, id) {
   const m = byId(id);
   if (!m) return null;
   return [
     desktop ? { label: stickLabel(id), act: () => toggleStick(id) } : null,
     desktop ? '-' : null,
-    ...MEMO_COLORS.map(([k, label]) => ({ label, color: MEMO_DOT(k), checked: m.color === k, radio: true, act: () => setColor(id, k) })),
+    { colors: MEMO_COLORS.map(([k, label]) => ({ label, color: MEMO_DOT(k), checked: m.color === k, act: () => setColor(id, k) })) },
     '-',
-    { label: '메모 삭제', danger: true, act: () => removeMemo(panel, id) },
+    { label: '삭제', danger: true, act: () => removeMemo(panel, id) },
   ];
 }
 

@@ -183,7 +183,7 @@ pub fn old_path(exe: &Path) -> PathBuf {
 pub fn install(exe: &Path, new_exe: &Path) -> Result<PathBuf> {
     let old = old_path(exe);
     if old.exists() {
-        fs::remove_file(&old).map_err(|e| format!("지난번 옛 파일({})을 지울 수 없습니다: {e}", old.display()))?;
+        fs::remove_file(&old).map_err(|e| format!("지난번 옛 파일({})을 삭제할 수 없습니다: {e}", old.display()))?;
     }
     fs::rename(exe, &old).map_err(|e| match e.kind() {
         io::ErrorKind::PermissionDenied => format!(

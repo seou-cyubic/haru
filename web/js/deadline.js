@@ -54,7 +54,7 @@ export function leftOf(due, now = new Date()) {
     const m = Math.floor((ms % HOUR) / 60000);
     return { text: h < 3 && m ? `${h}시간 ${m}분 남음` : `${h}시간 남음`, level: 'soon' };
   }
-  return { text: `D-${Math.max(1, diffDays(now, due))}`, level: '' };
+  return { text: `${Math.max(1, diffDays(now, due))}일 남음`, level: '' };
 }
 
 /**
@@ -76,7 +76,7 @@ export function reminderText(min) {
   return min === 0 ? '마감 시각' : `${fmtDuration(min)} 전`;
 }
 
-/** 오늘 · 내일 · 어제 · 금요일 · 12.24 (목) */
+/** 오늘 · 내일 · 어제 · 금요일 · 12월 24일 (목) */
 export function dayWord(d) {
   const n = diffDays(today(), d);
   if (n === 0) return '오늘';

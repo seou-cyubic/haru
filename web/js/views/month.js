@@ -32,15 +32,13 @@ function cellHTML(d, month, compact, recs) {
     return `<span class="label ${h.country}" title="${esc(title)}">${esc(holidayName(h))}</span>`;
   });
   if (compact && labels.length > 1) labels.length = 1;
-  if (!compact) {
-    if (s.solar_terms) labels.push(...info.terms.map((t) => `<span class="label term">${esc(t)}</span>`));
-    if (s.observances) labels.push(...info.obs.map((o) => `<span class="label obs">${esc(o)}</span>`));
-  }
-  const marks = compact ? '' : routineMarksHTML(recs.get(k));
+  // 음력, 절기, 기념일은 모두 날짜 숫자 바로 왼쪽의 같은 자리에
+  const notes = [lun, ...(s.solar_terms ? info.terms : []), ...(s.observances ? info.obs : [])].filter(Boolean);
+  const marks = compact ? '' : routineMarksHTML(recs.get(k), k);
   return `<div class="${cls.join(' ')}" ${hk ? `style="--hc:var(--${hk})"` : ''} data-date="${k}">
     <div class="cell-head"><span class="num ${dateClass(d, info)}" role="button" tabindex="-1" aria-label="${esc(fmtDateLong(d))}">${d.getDate()}</span>${
-      lun ? `<span class="lunar${lun.startsWith('음') ? ' key' : ''}">${esc(lun)}</span>` : ''
-    }</div>${labels.length ? `<div class="labels">${labels.join('')}</div>` : ''}${marks ? `<div class="rmark-line">${marks}</div>` : ''}</div>`;
+      notes.length ? `<span class="lunar">${notes.map((x) => `<span>${esc(x)}</span>`).join('')}</span>` : ''
+    }${marks}</div>${labels.length ? `<div class="labels">${labels.join('')}</div>` : ''}</div>`;
 }
 
 /** 한 주 안의 항목 만들기 (막대·점·할 일) */
@@ -95,7 +93,7 @@ function itemHTML(it, a, b, compact) {
       // 마감: ~18:00 제목 (지나면 시각이 빨갛게)
       const { level } = leftOf(dueAt(t));
       return `<div class="item todo dl-item${level ? ` due-${level}` : ''}" style="${pos};${c ? `--c:${c}` : ''}" data-todo="${t.id}" data-due="${dueKey(t)}"
-        title="${esc(`${t.title} · ${fmtTime(t.due_time)}까지`)}">
+        title="${esc(`${t.title}, ${fmtTime(t.due_time)}까지`)}">
         <span class="box" data-tick="${t.id}" role="checkbox" aria-checked="false" aria-label="${esc(t.title)} 완료"></span><span class="time">${esc(fmtTime(t.due_time, true))}</span><span class="t">${esc(t.title)}</span></div>`;
     }
     return `<div class="item todo" style="${pos};${c ? `--c:${c}` : ''}" data-todo="${t.id}" title="${esc(t.title)}">
@@ -121,14 +119,10 @@ function layoutRow(row, week, events, todos, compact) {
   const cells = row.querySelectorAll('.day-cell');
   let head = 0;
   for (const c of cells) {
-    const h =
-      c.querySelector('.cell-head').offsetHeight +
-      (c.querySelector('.labels')?.offsetHeight || 0) +
-      (c.querySelector('.rmark-line')?.offsetHeight || 0);
-    head = Math.max(head, h);
+    head = Math.max(head, c.querySelector('.cell-head').offsetHeight + (c.querySelector('.labels')?.offsetHeight || 0));
   }
   head += compact ? 5 : 6;
-  const laneH = 17;
+  const laneH = 18;
   const gap = 1;
   let maxLanes = Math.max(0, Math.floor((row.clientHeight - head - 4 + gap) / (laneH + gap)));
   if (compact) maxLanes = Math.min(maxLanes, 4);
@@ -203,8 +197,8 @@ function dayListHTML(d, events, recs) {
   const todos = state.todos.filter((t) => t.due_date === k && isCalendarVisible(t.calendar_id));
   const chips = holidayChipsHTML(info);
   const extra = [...(state.settings.solar_terms ? info.terms : []), ...(state.settings.observances ? info.obs : [])];
-  const sub = [lunarLong(info), ...extra].filter(Boolean).join(' · ');
-  return `<div class="dl-head"><h2>${esc(fmtDateLong(d))}</h2>${sub ? `<span class="dl-sub">${esc(sub)}</span>` : ''}</div>
+  const sub = [lunarLong(info), ...extra].filter(Boolean);
+  return `<div class="dl-head"><h2>${esc(fmtDateLong(d))}</h2>${sub.map((x) => `<span class="dl-sub">${esc(x)}</span>`).join('')}</div>
     ${chips ? `<div class="dl-chips">${chips}</div>` : ''}
     ${routineChips ? `<div class="day-routines" data-rdate="${k}">${routineChips}</div>` : ''}
     <div class="ag-items">${evs.map((o) => eventRowHTML(o, d)).join('')}${todos.map((t) => todoRowHTML(t)).join('')}</div>
@@ -311,7 +305,7 @@ export async function render(el, app, token) {
           return;
         }
         const cell = e.target.closest('.day-cell');
-        if (cell && !e.target.closest('.num, .item, .rmarks')) {
+        if (cell && !e.target.closest('.num, .item, [data-rmarks]')) {
           drag = { type: 'range', a: cell.dataset.date, b: cell.dataset.date, x: e.clientX, y: e.clientY, started: false };
         }
       },

@@ -561,7 +561,7 @@ pub async fn put_record(
         }
         (row.meets(v), v)
     } else {
-        (input.done.ok_or_else(|| bad("한 날인지 안 한 날인지 알려 주세요"))?, None)
+        (input.done.ok_or_else(|| bad("완료인지 미완료인지 알려 주세요"))?, None)
     };
     // 해야 했던 지난 기간을 '안 함'으로 돌리면 안 한 날로 남기고, 그 밖에는 기록을 지운다
     let tracked = rule.scheduled(key) && key >= row.start();

@@ -924,7 +924,7 @@ impl App {
                         "아니요를 고르면 나중에 트레이 메뉴에서 업데이트할 수 있습니다"
                     };
                     let msg = format!(
-                        "Haru {version}을(를) 내려받았습니다.{}\n\n지금 다시 시작해서 업데이트할까요?\n({later})",
+                        "Haru {version}을(를) 내려받았습니다.{}\n\n지금 다시 시작해서 업데이트하겠습니까?\n({later})",
                         if notes.is_empty() { String::new() } else { format!("\n\n{notes}") }
                     );
                     if platform::confirm_box(&msg) {

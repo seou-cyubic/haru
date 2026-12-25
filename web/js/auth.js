@@ -11,17 +11,16 @@ export function showLogin(root, me, onSuccess) {
       <div class="login-top">
         <span class="login-mark">${brandMark()}</span>
         <h1>${signup ? 'Haru 계정 만들기' : 'Haru에 로그인'}</h1>
-        <p>일정, 할 일, 루틴, 메모를 어느 기기에서나 이어서 봅니다.</p>
         <div class="group-list login-fields">
           <div class="group-row"><input class="row-input" name="username" placeholder="아이디" aria-label="아이디" autocomplete="username" required maxlength="32" autocapitalize="off" spellcheck="false"></div>
-          <div class="group-row"><input class="row-input" type="password" name="password" placeholder="${signup ? '암호 (8자 이상)' : '암호'}" aria-label="암호"
+          <div class="group-row"><input class="row-input" type="password" name="password" placeholder="${signup ? '비밀번호 (8자 이상)' : '비밀번호'}" aria-label="비밀번호"
             autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="8" maxlength="128"></div>
         </div>
         <p class="error-text" data-error hidden></p>
       </div>
       <div class="login-actions">
         <button class="btn btn-primary btn-lg" type="submit">${signup ? '계정 만들기' : '로그인'}</button>
-        ${me.allow_signup ? `<button type="button" class="btn btn-ghost" data-mode="${signup ? 'login' : 'signup'}">${signup ? '이미 계정이 있습니다' : '계정 만들기'}</button>` : ''}
+        ${me.allow_signup ? `<button type="button" class="btn btn-ghost" data-mode="${signup ? 'login' : 'signup'}">${signup ? '로그인' : '계정 만들기'}</button>` : ''}
       </div>
     </form></div>`;
     root.querySelector('input[name=username]').focus();
@@ -41,7 +40,7 @@ export function showLogin(root, me, onSuccess) {
     const username = f.elements.username.value.trim();
     const password = f.elements.password.value;
     if (!username || password.length < (mode === 'signup' ? 8 : 1)) {
-      err.textContent = mode === 'signup' ? '아이디와 8자 이상의 비밀번호를 입력하세요.' : '아이디와 비밀번호를 입력하세요.';
+      err.textContent = mode === 'signup' ? '아이디와 8자 이상의 비밀번호를 입력해 주세요.' : '아이디와 비밀번호를 입력해 주세요.';
       err.hidden = false;
       return;
     }

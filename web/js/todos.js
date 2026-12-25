@@ -9,7 +9,9 @@ import { repeatControls, repeatFromRule, ruleFromRepeat } from './editor.js';
 import { parseQuick } from './quick.js';
 import { convertToRoutine, routineFromRule } from './routines.js';
 import { loadTodos, state, todoColor } from './store.js';
-import { confirmDialog, contextMenu, dialog, esc, icon, kindSwitch, menu, on, toast, toastError } from './ui.js';
+import {
+  compact, confirmDialog, contextMenu, dateFields, dialog, emptyState, esc, icon, kindSwitch, listValue, menu, on, setValue, syncDates, toast, toastError, valueButton,
+} from './ui.js';
 
 const PRIO = ['', '!', '!!', '!!!'];
 
@@ -21,16 +23,19 @@ function leftHTML(t) {
 
 export function todoRow(t) {
   const c = todoColor(t);
-  const meta = [];
-  if (t.due_date) meta.push(`<span class="due">${isDeadline(t) ? icon('clock') : ''}${esc(whenText(t))}</span>`);
-  if (t.repeat_text) meta.push(`<span>${icon('repeat')}${esc(t.repeat_text)}</span>`);
-  if (t.checklist.length) meta.push(`<span>${icon('list')}${t.checklist.filter((x) => x.done).length}/${t.checklist.length}</span>`);
-  if (t.notes) meta.push(`<span>${icon('note')}메모</span>`);
-  if (t.due_date && !t.done) meta.push(leftHTML(t));
+  const side = [];
+  if (t.checklist.length) side.push(`<span>${icon('list')}<span class="sr-only">체크리스트 </span>${t.checklist.filter((x) => x.done).length}/${t.checklist.length}</span>`);
+  if (t.notes) side.push(`<span>${icon('note')}<span class="sr-only">메모 있음</span></span>`);
+  const when = [
+    t.due_date ? `<span class="due">${esc(whenText(t))}</span>` : '',
+    t.repeat_text ? `<span class="rpt">${icon('repeat')}${esc(t.repeat_text)}</span>` : '',
+  ].join('');
   return `<div class="todo-row${t.done ? ' done' : ''}" data-todo="${t.id}" role="button" tabindex="0">
     <button class="tick" data-tick="${t.id}" aria-checked="${t.done}" aria-label="${esc(t.title)} ${t.done ? '완료 취소' : '완료'}" ${c ? `style="--c:${c}"` : ''}>${icon('check')}</button>
-    <div class="body"><div class="title">${t.priority ? `<span class="prio" aria-label="우선순위 ${['', '낮음', '보통', '높음'][t.priority]}">${PRIO[t.priority]}</span>` : ''}${esc(t.title)}</div>
-    ${meta.length ? `<div class="meta">${meta.join('')}</div>` : ''}</div></div>`;
+    <div class="body"><div class="title-line"><div class="title">${t.priority ? `<span class="prio" aria-label="우선순위 ${['', '낮음', '보통', '높음'][t.priority]}">${PRIO[t.priority]}</span>` : ''}${esc(t.title)}</div>${
+      side.length ? `<span class="title-side">${side.join('')}</span>` : ''
+    }</div>
+    ${when ? `<div class="meta"><span class="meta-main">${when}</span>${t.due_date && !t.done ? leftHTML(t) : ''}</div>` : ''}</div></div>`;
 }
 
 function groupTodos(todos) {
@@ -67,25 +72,27 @@ export function renderTodoPanel(panel, app) {
   const typing = panel.querySelector('.tp-add input');
   const draft = typing?.value || '';
   const hadFocus = typing && document.activeElement === typing;
+  // 할 일이 하나도 없으면 빈 상태만 보이고, 단추를 누르면 입력 줄이 나온다
+  const empty = !state.todos.length && !draft && !hadFocus;
   const section = (title, list, cls = '') =>
     list.length
       ? `<section class="tp-group"><h3 class="ish${cls ? ` ${cls}` : ''}"><span>${title}</span><small>${list.length}</small></h3>${list.map(todoRow).join('')}</section>`
       : '';
   panel.innerHTML = `
     <header class="ih"><h2>할 일</h2><span class="ih-tools">
-      <button type="button" class="icon-btn glass" data-todo-more aria-haspopup="menu" aria-label="할 일 옵션: 완료된 항목 보기, 완료된 항목 지우기">${icon('more')}</button>
-      <button type="button" class="icon-btn prom" data-todo-new aria-label="새 할 일">${icon('plus')}</button></span></header>
+      <button type="button" class="icon-btn glass" data-todo-more aria-haspopup="menu" aria-label="할 일 옵션">${icon('more')}</button>
+      <button type="button" class="icon-btn glass" data-todo-new aria-label="새 할 일">${icon('plus')}</button></span></header>
     <div class="isc">
       ${section('기한 지남', g.overdue, 'overdue')}
       ${section('오늘', g.today)}
       ${section('내일', g.tomorrow)}
       ${section('예정', g.later)}
       ${section('날짜 없음', g.none)}
-      ${state.todos.length ? '' : '<p class="empty-note tp-empty">할 일 없음<small>‘보고서 6시까지’처럼 시각에 ‘까지’를 붙이면 마감이 됩니다.</small></p>'}
-      <form class="tp-add" autocomplete="off">
+      ${empty ? emptyState('할 일 없음', 'data-todo-new', '새 할 일') : ''}
+      <form class="tp-add" autocomplete="off" ${empty ? 'hidden' : ''}>
         <span class="tick ghost" aria-hidden="true"></span>
         <div class="tp-add-body">
-          <input class="row-input" name="title" placeholder="새로운 할 일" maxlength="300" aria-label="새 할 일. ‘6시까지’처럼 쓰면 마감" value="${esc(draft)}">
+          <input class="row-input" name="title" placeholder="새로운 할 일" maxlength="300" aria-label="새 할 일" value="${esc(draft)}">
           <div class="tp-tokens" role="group" aria-label="날짜">
             <span class="tok on" data-preview hidden></span>
             ${QD.map(([v, l]) => `<button type="button" class="tok" data-qd="${v}" aria-pressed="${quickDate === v}">${l}</button>`).join('')}
@@ -95,7 +102,7 @@ export function renderTodoPanel(panel, app) {
       ${
         showDone
           ? `<section class="tp-group done-group"><h3 class="ish"><span>완료됨</span><small>${doneList.length}</small></h3>${
-              doneList.map(todoRow).join('') || '<p class="hint tp-pad">완료한 항목이 없습니다.</p>'
+              doneList.map(todoRow).join('') || '<p class="hint tp-pad">없음</p>'
             }</section>`
           : ''
       }
@@ -170,6 +177,8 @@ export function bindTodoPanel(panel, app) {
     panel.querySelector('.tp-add input')?.focus();
   });
   on(panel, 'click', '[data-todo-new]', () => {
+    panel.querySelector('.empty-state')?.remove();
+    panel.querySelector('.tp-add').hidden = false;
     const input = panel.querySelector('.tp-add input');
     input.scrollIntoView({ block: 'nearest' });
     input.focus();
@@ -187,9 +196,10 @@ export function bindTodoPanel(panel, app) {
       },
       '-',
       {
-        label: '완료된 항목 지우기…',
+        label: '완료된 항목 삭제…',
+        danger: true,
         act: async () => {
-          if (!(await confirmDialog('완료한 할 일을 모두 지울까요?', { title: '완료된 항목 지우기', ok: '지우기', danger: true }))) return;
+          if (!(await confirmDialog('삭제한 항목은 되돌릴 수 없습니다.', { title: '완료된 할 일을 모두 삭제하겠습니까?', ok: '삭제', danger: true }))) return;
           await del('/api/todos/done').catch(toastError);
           doneList = [];
           renderTodoPanel(panel, app);
@@ -230,10 +240,7 @@ export async function quickAdd(text, day) {
     body.due_time = q.time;
     body.reminders = DEFAULT_DEADLINE_REMINDERS;
   }
-  const t = await post('/api/todos', body);
-  if (q.time) toast(`마감을 추가함 · ${whenText(t)}`);
-  else if (q.matched) toast(`할 일을 추가함 · ${dayWord(q.date)}까지`);
-  return t;
+  return post('/api/todos', body);
 }
 
 export async function refreshDoneList() {
@@ -276,7 +283,7 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
   if (id && !t) {
     const all = await get('/api/todos?status=all&limit=5000').catch(() => []);
     t = all.find((x) => x.id === id);
-    if (!t) return toastError(new Error('할 일을 찾을 수 없습니다'));
+    if (!t) return toastError(new Error('할 일을 찾을 수 없습니다.'));
   }
   const creating = !t;
   const f = {
@@ -293,6 +300,8 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
   const startOf = () => (f.due_date ? parseISO(f.due_date) : today());
   const rep = repeatFromRule(t?.rrule ?? null, startOf());
 
+  const remindersText = () => listValue([...f.reminders].sort((a, b) => b - a).map(reminderText));
+
   const form = document.createElement('form');
   form.className = 'dlg-body';
   form.id = 'todo-form';
@@ -300,15 +309,14 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
   const calColor = (id) => state.calendars.find((c) => c.id === id)?.color || 'transparent';
   form.innerHTML = `
     <section class="group"><div class="group-list">
-      <div class="group-row"><input class="row-input title-input" name="title" placeholder="${creating ? '제목 (예: 보고서 제출)' : '제목'}" aria-label="제목" value="${esc(f.title)}" maxlength="300" autocomplete="off"></div>
+      <div class="group-row"><input class="row-input title-input" name="title" placeholder="제목" aria-label="제목" value="${esc(f.title)}" maxlength="300" autocomplete="off"></div>
       <div class="group-row tall"><textarea class="row-input" name="notes" placeholder="메모" aria-label="메모" rows="2" maxlength="10000">${esc(f.notes)}</textarea></div>
     </div></section>
     <section class="group"><div class="group-list">
       <div class="group-row"><span class="row-text">날짜</span><input class="input pill" type="date" name="due_date" value="${esc(f.due_date)}" aria-label="마감 날짜"></div>
-      <div class="group-row"><span class="row-text">시각<small>이 시각까지 끝낼 일</small></span>
-        <input class="input pill" type="time" name="due_time" value="${esc(f.due_time)}" step="300" aria-label="마감 시각${creating ? '' : ' (선택)'}"><span class="until">까지</span></div>
-      <div class="group-row sub wrap" data-quick-row><span class="chips due-quick" data-quick role="group" aria-label="마감 시각 빠르게 고르기"></span></div>
-      <div class="group-row wrap" data-rem-line><span class="row-text">알림</span><span class="chips" data-reminders role="group" aria-label="마감 알림"></span></div>
+      <div class="group-row"><span class="row-text">시각</span>
+        <input class="input pill" type="time" name="due_time" value="${esc(f.due_time)}" step="300" aria-label="마감 시각"><button type="button" class="pick-btn" data-quick aria-haspopup="menu" aria-label="자주 쓰는 시각" title="자주 쓰는 시각">${icon('chevUD')}</button></div>
+      <div class="group-row" data-rem-line><span class="row-text">알림</span>${valueButton('data-reminders', remindersText(), '알림')}</div>
       <div data-repeat></div>
     </div></section>
     <section class="group"><div class="group-list">
@@ -322,16 +330,16 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
     </div></section>
     <section class="group"><h3 class="group-head">체크리스트</h3><div class="group-list">
       <div class="checklist" data-checklist></div>
-      <div class="group-row"><span class="tick sm ghost" aria-hidden="true"></span><input class="row-input" data-new-item placeholder="항목 추가 (Enter)" aria-label="체크리스트 항목 추가" maxlength="200"></div>
+      <div class="group-row"><span class="tick sm ghost" aria-hidden="true"></span><input class="row-input" data-new-item placeholder="항목 추가" aria-label="체크리스트 항목 추가" maxlength="200"></div>
     </div></section>
     <p class="error-text" data-error hidden></p>`;
   const dl = dialog({
-    title: creating ? '새 마감' : t.due_time ? '마감 세부사항' : '할 일 세부사항',
+    title: creating ? '새 마감' : t.due_time ? '마감 편집' : '할 일 편집',
     body: '',
     instant,
     foot: `${t ? `<button type="button" class="btn btn-danger" data-delete>삭제</button>` : ''}${
       t?.rrule && t.due_date && routineFromRule(t.rrule, parseISO(t.due_date))
-        ? `<button type="button" class="btn btn-ghost" data-to-routine title="캘린더에서 빼서 루틴 체크리스트로">루틴으로 옮기기…</button>`
+        ? `<button type="button" class="btn btn-ghost" data-to-routine>루틴으로 옮기기…</button>`
         : ''
     }<span class="spacer"></span>
       <button type="button" class="btn" data-close>취소</button><button type="submit" class="btn btn-primary" form="todo-form" data-save>${creating ? '추가' : '완료'}</button>`,
@@ -355,29 +363,21 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
   const repBox = form.querySelector('[data-repeat]');
   let repCtl = null;
   const renderRepeat = () => {
-    if (!f.due_date) {
-      repBox.innerHTML = '<div class="group-row"><span class="row-text">반복</span><span class="hint">날짜를 정하면 고를 수 있음</span></div>';
-      return;
-    }
+    repBox.hidden = !f.due_date;
+    if (!f.due_date) return;
     if (repCtl) repCtl.render();
     else repCtl = repeatControls(repBox, rep, startOf);
   };
   renderRepeat();
 
-  // 시각 빠른 선택과 알림은 날짜·시각이 있을 때만
+  // 시각과 알림은 날짜가 있을 때만
   const renderDue = () => {
-    const quick = form.querySelector('[data-quick]');
-    form.querySelector('[data-quick-row]').hidden = !f.due_date;
-    quick.innerHTML = QUICK_TIMES.map(
-      (v) => `<button type="button" class="chip" data-qt="${v}" aria-pressed="${f.due_time === v}">${esc(fmtTime(v, true))}</button>`,
-    ).join('');
-    const remLine = form.querySelector('[data-rem-line]');
-    remLine.hidden = !(f.due_date && f.due_time);
-    const all = [...new Set([...DEADLINE_REMINDERS, ...f.reminders])].sort((a, b) => a - b);
-    form.querySelector('[data-reminders]').innerHTML = all
-      .map((m) => `<button type="button" class="chip" data-rem="${m}" aria-pressed="${f.reminders.includes(m)}">${esc(reminderText(m))}</button>`)
-      .join('');
+    form.querySelector('[data-quick]').closest('.group-row').hidden = !f.due_date;
+    form.querySelector('[data-rem-line]').hidden = !(f.due_date && f.due_time);
+    setValue(form.querySelector('[data-reminders]'), remindersText());
+    syncDates(form);
   };
+  dateFields(form);
   renderDue();
 
   const renderChecklist = () => {
@@ -395,16 +395,28 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
   form.querySelector('[data-prio-select]').addEventListener('change', (e) => {
     f.priority = Number(e.target.value);
   });
-  on(form, 'click', '[data-qt]', (_, b) => {
-    f.due_time = b.dataset.qt;
-    $f('due_time').value = f.due_time;
-    renderDue();
+  on(form, 'click', '[data-quick]', (_, b) => {
+    menu(b, QUICK_TIMES.map((v) => ({
+      label: fmtTime(v),
+      checked: f.due_time === v,
+      act: () => {
+        f.due_time = v;
+        $f('due_time').value = v;
+        renderDue();
+      },
+    })), { label: '자주 쓰는 시각' });
   });
-  on(form, 'click', '[data-rem]', (_, b) => {
-    const m = Number(b.dataset.rem);
-    f.reminders = f.reminders.includes(m) ? f.reminders.filter((x) => x !== m) : [...f.reminders, m];
-    if (f.reminders.length > 5) f.reminders.shift();
-    renderDue();
+  on(form, 'click', '[data-reminders]', (_, b) => {
+    const all = [...new Set([...DEADLINE_REMINDERS, ...f.reminders])].sort((x, y) => y - x);
+    menu(b, all.map((m) => ({
+      label: reminderText(m),
+      checked: f.reminders.includes(m),
+      keep: true,
+      act: (sel) => {
+        f.reminders = sel ? [...f.reminders, m] : f.reminders.filter((x) => x !== m);
+        renderDue();
+      },
+    })), { label: '알림', max: 5 });
   });
   on(form, 'click', '[data-ci-tick]', (_, b) => {
     const c = f.checklist[Number(b.dataset.ciTick)];
@@ -456,7 +468,7 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
     const due_date = $f('due_date').value || null;
     const due_time = due_date ? $f('due_time').value || null : null;
     if (creating && !due_date) return fail('마감 날짜를 정해 주세요.', 'due_date');
-    if (creating && !due_time) return fail('마감 시각을 정해 주세요. 위의 시각 단추로 빠르게 고를 수 있습니다.', 'due_time');
+    if (creating && !due_time) return fail('마감 시각을 정해 주세요.', 'due_time');
     const payload = {
       title: $f('title').value.trim(),
       notes: $f('notes').value,
@@ -476,7 +488,6 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
       await loadTodos();
       await refreshDoneList();
       app.todosChanged();
-      if (creating) toast(`마감을 추가함 · ${whenText({ due_date, due_time })}`);
       if (creating) app.revealDate(parseISO(due_date));
     } catch (err) {
       fail(err.message);
@@ -501,7 +512,7 @@ export async function openTodoEditor(app, id = null, prefill = {}, { instant = f
     dl.close();
     await deleteTodo(app, t);
   });
-  if (creating) {
+  if (creating || !compact()) {
     setTimeout(() => {
       const el = $f('title');
       el.focus();

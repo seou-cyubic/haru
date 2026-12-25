@@ -1,9 +1,11 @@
-// 화면 쪽 순수 함수 시험: 빠른 입력 해석(6시까지 → 마감)과 남은 시간 글자.
+// 화면 쪽 순수 함수 시험: 빠른 입력 해석(6시까지 → 마감), 남은 시간 글자, 날짜와 시각 표기, 루틴 수.
 // 실행: TZ=Asia/Seoul node tools/test_web.mjs   (Node 22 이상)
 
 import { parseQuick } from '../web/js/quick.js';
 import { leftOf, leftFull, defaultDeadlineTime, dayWord, isLate, whenText, dueEnd, endKey } from '../web/js/deadline.js';
-import { iso } from '../web/js/dates.js';
+import { addDays, fmtDateShort, fmtRange, iso, reminderLabel, setTimeFormat, today } from '../web/js/dates.js';
+import { routineMarksHTML, tally } from '../web/js/routines.js';
+import { state } from '../web/js/store.js';
 
 const now = new Date(2026, 11, 19, 14, 30); // 2026-12-19 (토) 14:30
 const cases = [
@@ -54,8 +56,8 @@ const lc = [
   [L(2026, 12, 19, 16, 45), '2시간 15분 남음', 'soon'],
   [L(2026, 12, 19, 18, 0), '3시간 남음', 'soon'],
   [L(2026, 12, 20, 9, 0), '18시간 남음', 'soon'],
-  [L(2026, 12, 21, 9, 0), 'D-2', ''],
-  [L(2026, 12, 20, 23, 0), 'D-1', ''],
+  [L(2026, 12, 21, 9, 0), '2일 남음', ''],
+  [L(2026, 12, 20, 23, 0), '1일 남음', ''],
   [L(2026, 12, 19, 14, 0), '30분 지남', 'late'],
   [L(2026, 12, 19, 9, 0), '5시간 지남', 'late'],
   [L(2026, 12, 17, 18, 0), '2일 지남', 'late'],
@@ -100,5 +102,35 @@ const wt = [
 for (const [t, want] of wt) if (whenText(t) !== want) { fail++; console.log('FAIL when', t, whenText(t), want); }
 if (endKey({ due_date: '2026-12-31' }) !== '2027-01-01T00:00') { fail++; console.log('FAIL endKey date'); }
 if (endKey({ due_date: '2026-12-24', due_time: '09:00' }) !== '2026-12-24T09:00') { fail++; console.log('FAIL endKey time'); }
-console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + late.length + full.length + wt.length + 5} passed`);
+// 날짜와 시각 표기: 어디서나 '12월 22일 (화)', '18:00'
+const R = (start, end, all_day = false) => fmtRange({ start, end, all_day });
+const ft = [
+  [fmtDateShort(new Date(2026, 11, 22)), '12월 22일 (화)'],
+  [R('2026-12-22', '2026-12-22', true), '12월 22일 화요일 종일'],
+  [R('2026-12-22', '2026-12-24', true), '12월 22일 – 24일, 3일간'],
+  [R('2026-12-30', '2027-01-02', true), '12월 30일 – 1월 2일, 4일간'],
+  [R('2026-12-22T18:00', '2026-12-22T21:00'), '12월 22일 화요일 18:00 – 21:00'],
+  [R('2026-12-22T18:00', '2026-12-24T10:00'), '12월 22일 18:00 – 12월 24일 10:00'],
+  [reminderLabel(1440, true), '1일 전 09:00'],
+];
+setTimeFormat('12h');
+ft.push([reminderLabel(0, true), '당일 오전 9:00'], [R('2026-12-22T18:00', '2026-12-22T21:30'), '12월 22일 화요일 오후 6:00 – 오후 9:30']);
+setTimeFormat('24h');
+for (const [got, want] of ft) if (got !== want) { fail++; console.log('FAIL format', got, want); }
+// 루틴 수 '완료한 수/전체 수': 쉬는 날은 기록이 있을 때만, 오늘은 아직 하지 않은 것도 센다
+const day = iso(today());
+const next = iso(addDays(today(), 1));
+const slot = (status, scheduled = true, last_day = day) => ({ status, scheduled, value: null, last_day });
+const T = (...slots) => { const n = tally(slots); return `${n.done}/${n.all}`; };
+state.routines = [slot('done'), slot('open'), slot('open', false), slot('open', true, next)].map((current, id) => ({ id, title: `루틴 ${id}`, show_in_calendar: true, current }));
+const mark = (list, k) => routineMarksHTML(list, k).replace(/<[^>]+>/g, '');
+const rt = [
+  [T(slot('done'), slot('open'), slot('open', false)), '1/2'],
+  [T(slot('done', false), slot('missed')), '1/2'],
+  [mark([{ routine_id: 0, status: 'done', value: null }], day), '1/2'],
+  [mark([{ routine_id: 0, status: 'missed', value: null }], '2026-01-01'), '0/1'],
+  [mark([], next), ''],
+];
+for (const [got, want] of rt) if (got !== want) { fail++; console.log('FAIL routine', got, want); }
+console.log(fail ? `${fail} failed` : `all ${cases.length + plain.length + lc.length + late.length + full.length + wt.length + ft.length + rt.length + 5} passed`);
 process.exit(fail ? 1 : 0);

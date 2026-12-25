@@ -5,7 +5,7 @@ resolver = "2"
 
 [package]
 name = "haru"
-version = "0.6.3"
+version = "0.7.0"
 edition = "2021"
 rust-version = "1.80"
 description = "Haru — 한국·일본 공휴일을 함께 보는 개인 캘린더 (Rust 서버)"
